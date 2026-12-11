@@ -2842,6 +2842,17 @@ function makeItem(item) {
     m.rotation.y = (item.x * 7 + item.y * 3) % 6;
     return m;
   }
+  if (ART.ready && (item.kind === 'food' || item.kind === 'jar' || item.kind === 'page')) {
+    const g = item.kind === 'food' ? prop('plateFoodA', 0.42) : item.kind === 'page' ? prop('bookTan', 0.7) : prop(SALT[item.el]?.rare ? 'bottleGreenC' : 'bottleBrownB', 0.5);
+    if (item.kind === 'jar') {
+      // A jar of salt glows its flame colour.
+      const glow = new THREE.Sprite(M.haloMat.clone()); glow.material.color.set(SALT[item.el].flame); glow.material.opacity = 0.55; glow.scale.setScalar(0.55); glow.position.y = 0.25; g.add(glow);
+    }
+    if (item.kind === 'page') g.rotation.z = 0;
+    g.position.set(item.x, heightAt(item.x, item.y), item.y);
+    g.rotation.y = (item.x * 7 + item.y * 3) % 6;
+    return g;
+  }
   if (ART.ready) {
     const g = item.kind === 'potion' ? prop('bottle', 0.55) : item.kind === 'gold' ? prop('coins', 0.45) : prop(item.vault ? 'chestGold' : 'chest', 0.4);
     if (item.kind === 'chest') {
@@ -3422,6 +3433,29 @@ const FLOOR_DECOR = { barrel: 0.55, box: 0.55, pillar: 0.25, barrelLarge: 0.3, k
   column: 0.5, rubble: 0.13, bed: 0.3, bedFrame: 0.3, chair: 0.4, stool: 0.45, tableLong: 0.22, tableBroken: 0.22, tableCloth: 0.3,
   coinStack: 0.3, candles3: 0.5, candleLit: 0.45, barrelStack: 0.3, barrelDeco: 0.3, kegDeco: 0.25, boxLarge: 0.4, trunkLarge: 0.4, plates: 0.4, bottleGreen: 0.5 };
 WALL_DECOR.swordShieldGold = [0.28, 0.55];
+WALL_DECOR.swordShieldBroken = [0.28, 0.55];
+// Furniture from the Dungeon Remastered source file (KayKit, CC0): scale per model, in tiles per model unit.
+Object.assign(FLOOR_DECOR, {
+  tableMedFood: 0.32, tableSmallA: 0.5, tableSmallB: 0.5, tableSmallC: 0.5, tableLongB: 0.24, tableLongC: 0.24, tableLongCloth: 0.24,
+  tableLongClothFood: 0.24, tableMedClothFood: 0.32, tableMedCloth: 0.32, plateFoodA: 0.4, plateFoodB: 0.4, bucket: 0.4, bucketPicks: 0.38,
+  barrelSmall: 0.45, bottleBrown: 0.5, bottleGreenL: 0.5, bottleBrownB: 0.45, bottleGreenC: 0.42, bench: 0.32, stoolRound: 0.45,
+  tableRound: 0.34, tableRoundL: 0.3, post: 0.22, barrier: 0.24, barrierColumn: 0.24, bookcaseA: 0.24, bookcaseB: 0.24, bookcaseS: 0.3,
+  shelvesDeco: 0.32, bookBrown: 0.6, bookTan: 0.6, bunk: 0.3, bedA: 0.3, bedB: 0.3, crateDeco: 0.38, boxSmallDeco: 0.4, candleThin: 0.5,
+  rocksGold: 0.3, pickaxe: 0.4,
+});
+// How far furniture set against a wall is pushed toward it, so bookcases sit flush instead of mid-tile.
+const WALL_PUSH = { bookcaseA: 0.42, bookcaseB: 0.4, bookcaseS: 0.4, shelvesDeco: 0.34, bunk: 0.04, bedA: 0.04, bedB: 0.04, bench: 0.28,
+  crateDeco: 0.2, tableSmallA: 0.22, tableSmallC: 0.22, barrelSmall: 0.24, bucket: 0.26, kegDeco: 0.18, trunkLarge: 0.16 };
+// A line when you first walk into each kind of room on a floor.
+const ROOM_FLAVOR = {
+  kitchen: 'An old kitchen. Salt on the boards, and something left on the plates.',
+  feast: 'A dining hall. The places are still set, as if the order only just left the table.',
+  sparring: 'A sparring hall. The posts are scarred, and something here is still practising.',
+  barracks: 'Barracks. Rows of cold bunks, and footlockers nobody came back for.',
+  library: 'A library. The Lamplighters wrote down what they knew about fire.',
+  alchemy: "An alchemist's workroom. Jars of salts still line the shelves.",
+  storeroom: 'A storeroom, stacked to the rafters.',
+};
 // Models built to hang on a KayKit wall face: placed exactly like the wall piece itself.
 const WALL_MOUNT = new Set(['bannerRed', 'bannerBlue', 'bannerGreen', 'bannerYellow', 'bannerWhite', 'bannerBrown', 'shelves']);
 const LARGE_TILES = new Set(['floorLarge', 'floorRocks', 'woodL', 'dirtRocky']);
@@ -3433,41 +3467,43 @@ const THEMES = [
     floors: [[3, { floor: 78, floorBroken: 13, floorDecorated: 9 }], [1, { floorLarge: 8, floorRocks: 1 }]], hall: { dirtA: 1, dirtB: 1, dirtC: 1, dirtD: 1, dirtWeeds: 0.6, floor: 0.6 },
     walls: { wall: 70, wallCracked: 8, wallShelves: 7, wallWindow: 7, wallArched: 8 },
     banners: ['bannerRed', 'bannerYellow'], props: ['barrel', 'box', 'pillar', 'barrelLarge', 'keg', 'crates', 'boxStacked', 'table', 'trunk'],
-    rooms: { plain: 3, pillared: 2, library: 1.5, storeroom: 1, trap: 1, vault: 0.7 },
+    rooms: { plain: 2, pillared: 1.5, library: 1.5, storeroom: 1, trap: 1, vault: 0.7, kitchen: 1.2, feast: 1.2, alchemy: 0.8, sparring: 0.8, barracks: 0.6 },
     layout: { style: 'rooms', count: 12, w: [4, 10], h: [4, 8], wind: 0.35, wide: 0.2, loops: 3, deadEnds: 2,
               shapes: { rect: 3, L: 1.2, cross: 0.9, octo: 1.2, island: 0.8 } } },
   { name: 'The Flooded Cellars', tint: ['cyan', 0.16], light: 'cyan',
     floors: [[2, { woodS: 1 }], [2, { woodSD: 1 }], [1, { floor: 6, weedsA: 2, weedsB: 2 }]], hall: { dirtA: 1, dirtC: 1, weedsA: 1, weedsB: 1 },
     walls: { wall: 60, wallCracked: 12, wallGated: 10, wallArchGated: 8, wallScaffold: 10 },
     banners: ['bannerBlue', 'bannerBrown'], props: ['barrel', 'barrelLarge', 'keg', 'kegDeco', 'barrelStack', 'barrelDeco', 'crates', 'boxLarge'],
-    rooms: { storeroom: 3, plain: 1.5, trap: 1.5, ruined: 1, library: 0.5, vault: 0.7 },
+    rooms: { storeroom: 3, plain: 1, trap: 1.5, ruined: 1, library: 0.5, vault: 0.7, kitchen: 1.5, alchemy: 1 },
     layout: { style: 'rooms', count: 16, w: [3, 7], h: [3, 6], wind: 0.75, wide: 0.05, loops: 6, deadEnds: 4,
               shapes: { rect: 3, L: 2, octo: 0.6, cross: 0.4 } } },
   { name: 'The Barracks', tint: ['orange', 0.12], light: 'orange',
     floors: [[2, { woodL: 1 }], [1.5, { woodS: 1 }], [1.5, { floorLarge: 1 }]], hall: { floor: 3, floorBroken: 1, floorDecorated: 1 },
     walls: { wall: 55, wallWindowOpen: 12, wallArched: 10, wallShelves: 10, wallPillar: 13 },
     banners: ['bannerRed', 'bannerGreen', 'bannerWhite'], props: ['table', 'trunk', 'trunkLarge', 'boxLarge', 'crates', 'keg', 'pillar'],
-    rooms: { barracks: 2.5, feast: 2, pillared: 1, library: 0.8, trap: 1, vault: 0.7 },
+    rooms: { barracks: 2.5, feast: 2, sparring: 2.2, kitchen: 1.3, pillared: 1, library: 0.8, trap: 1, vault: 0.7, alchemy: 0.5 },
     layout: { style: 'spine', count: 12, w: [5, 10], h: [4, 7], wind: 0, wide: 0.3, loops: 3, deadEnds: 1,
               shapes: { rect: 4, island: 1, cross: 0.5, octo: 0.5 } } },
   { name: 'The Ossuary', tint: ['green', 0.14], light: 'green',
     floors: [[2, { dirtRocky: 3, dirtA: 1, dirtWeeds: 1 }], [1.5, { floorRocks: 2, floorLarge: 1 }], [1.5, { floor: 4, weedsA: 2, weedsB: 2, floorBroken: 2 }]], hall: { dirtA: 1, dirtB: 1, dirtD: 1, dirtWeeds: 1, dirtRocky: 1 },
     walls: { wall: 45, wallBroken: 18, wallCracked: 17, wallScaffold: 10, wallGated: 10 },
     banners: ['bannerWhite', 'bannerBrown'], props: ['rubble', 'pillar', 'column', 'trunk', 'box', 'tableBroken'],
-    rooms: { ruined: 3, pillared: 1.5, trap: 2, library: 0.6, plain: 1, vault: 0.8 },
+    rooms: { ruined: 3, pillared: 1.5, trap: 2, library: 0.6, plain: 1, vault: 0.8, alchemy: 0.9 },
     layout: { style: 'caves', count: 11, w: [6, 11], h: [5, 9], wind: 0.5, wide: 0.45, loops: 4, deadEnds: 3,
               shapes: { blob: 1 } } },
 ];
 const themeOf = n => THEMES[Math.floor((n - 1) / 5) % THEMES.length];
 const theme = () => themeOf(floorNo);
 // Room types: each room on a floor gets one; it decides its floor, walls and furnishings.
-const ZONES = ['hall', 'plain', 'pillared', 'library', 'storeroom', 'ruined', 'barracks', 'feast', 'vault', 'trap', 'arena', 'shrine'];
+const ZONES = ['hall', 'plain', 'pillared', 'library', 'storeroom', 'ruined', 'barracks', 'feast', 'vault', 'trap', 'arena', 'shrine', 'kitchen', 'sparring', 'alchemy'];
 const ROOM_FLOORS = {
   pillared: { floorLarge: 1 }, library: { woodSD: 1 }, ruined: { dirtRocky: 2, dirtA: 1, dirtWeeds: 1 },
   feast: { floorLarge: 1 }, vault: { floor: 5, floorDecorated: 1 }, arena: { floor: 6, floorDecorated: 1, floorBroken: 1 },
   shrine: { floorDecorated: 2, floorLarge: 2 },
+  kitchen: { floor: 5, floorBroken: 1 }, sparring: { woodL: 1 }, alchemy: { floorDecorated: 1, floor: 2 }, barracks: { woodS: 1 },
 };
-const ROOM_WALLS = { ruined: { wallBroken: 3, wallScaffold: 2, wallCracked: 2, wall: 2 }, library: { wallShelves: 3, wall: 2 }, vault: { wallArched: 2, wall: 2, wallGated: 1 }, shrine: { wallArched: 3, wallWindow: 1, wall: 2 } };
+const ROOM_WALLS = { ruined: { wallBroken: 3, wallScaffold: 2, wallCracked: 2, wall: 2 }, library: { wallShelves: 3, wall: 2 }, vault: { wallArched: 2, wall: 2, wallGated: 1 }, shrine: { wallArched: 3, wallWindow: 1, wall: 2 },
+  kitchen: { wallShelves: 2, wall: 3, wallCracked: 1 }, alchemy: { wallShelves: 3, wallArched: 1, wall: 2 }, sparring: { wall: 3, wallPillar: 2, wallWindowOpen: 1 } };
 function pickW(w, r) {
   let sum = 0;
   for (const k in w) sum += w[k];
@@ -3592,6 +3628,7 @@ function makeDecor(d) {
     else add(g, G.cyl, M.wood, 0, 0.28, 0, 0.26, 0.56, 0.26);
   }
   g.position.set(d.x, heightAt(d.x, d.y), d.y);
+  if (d.wall) { const push = WALL_PUSH[d.kind] ?? 0.15; g.position.x += d.wall[0] * push; g.position.z += d.wall[1] * push; }
   g.rotation.y = d.rot ?? ((d.x * 5 + d.y * 3) % 4) * Math.PI / 2;
   return g;
 }
@@ -4135,7 +4172,9 @@ function generate() {
       const w = { ...T.rooms };
       delete w.vault;
       if (r.w < 5 || r.h < 5) { delete w.pillared; delete w.feast; delete w.vault; }
-      if (r.shape !== 'rect') { delete w.feast; delete w.pillared; }
+      if (r.shape !== 'rect') { delete w.feast; delete w.pillared; delete w.sparring; }
+      if (r.w < 6 || r.h < 5) delete w.sparring;
+      if (r.w < 4 || r.h < 4) { delete w.kitchen; delete w.alchemy; }
       r.type = pickW(w, random());
     }
     // One floor style per room, so a room reads as a whole rather than a patchwork.
@@ -4274,23 +4313,43 @@ function generate() {
   }
   const seen = new Set();
   // Furnish each room by its type. Obstacles must never cut the level apart.
-  const block = (kind, x, y, rot) => {
+  const block = (kind, x, y, rot, wall) => {
     const i = idx(x, y);
-    if (!inb(x, y) || used.has(i) || map[i] !== 1) return false;
+    if (!inb(x, y) || map[i] !== 1 || stairDir[i]) return false;
+    if (used.has(i)) {
+      // Furniture wins over a plain foe standing there: the foe steps to a free neighbouring tile.
+      const e = enemies.find(o => Math.round(o.x) === x && Math.round(o.y) === y && !o.elite && !o.guard);
+      const n = e && [...DIRS, [1, 1], [-1, 1], [1, -1], [-1, -1]].map(([dx, dy]) => idx(x + dx, y + dy)).find(j => !used.has(j) && map[j] === 1 && !stairDir[j]);
+      if (n === undefined || n === false || n === null) return false;
+      e.x = n % W; e.y = (n / W) | 0; used.add(n); used.delete(i);
+    }
     const before = reach();
     map[i] = 2;
     if (reach() !== before - 1) { map[i] = 1; return false; }
     used.add(i);
-    decor.push(rot === undefined ? { kind, x, y } : { kind, x, y, rot });
+    decor.push({ kind, x, y, ...(rot === undefined ? {} : { rot }), ...(wall ? { wall } : {}) });
     return true;
   };
-  const soft = (kind, x, y, rot) => {
+  const soft = (kind, x, y, rot, wall) => {
     const i = idx(x, y);
     if (!inb(x, y) || used.has(i) || map[i] !== 1) return false;
     used.add(i);
-    decor.push(rot === undefined ? { kind, x, y, soft: true } : { kind, x, y, soft: true, rot });
+    decor.push({ kind, x, y, soft: true, ...(rot === undefined ? {} : { rot }), ...(wall ? { wall } : {}) });
     return true;
   };
+  // Furniture set against the wall behind an edge tile, facing into the room.
+  const against = (kind, e, hard = true) => (hard ? block : soft)(kind, e.x, e.y, Math.atan2(-e.ox, -e.oy), [e.ox, e.oy]);
+  // A pickup on a free tile of the room (food, a salt jar, a torn page, gear).
+  const putItem = (r, item) => {
+    const free = r.cells.filter(i => !used.has(i) && map[i] === 1 && !stairDir[i]);
+    if (!free.length) return false;
+    const i = free[int(free.length)]; used.add(i);
+    items.push({ x: i % W, y: (i / W) | 0, taken: false, ...item });
+    return true;
+  };
+  const inner = r => r.cells.filter(i => { const x = i % W, y = (i / W) | 0; return DIRS.every(([dx, dy]) => r.cellSet.has(idx(x + dx, y + dy))); });
+  kitchenTaps = [];
+  roomsSeen = new Set();
   const wallHang = (kind, x, y, dx, dy) => {
     const i = idx(x, y);
     if (!inb(x, y) || map[i] !== 0 || seen.has(i)) return false;
@@ -4316,11 +4375,49 @@ function generate() {
       const xs = r.w >= 8 ? [r.x + 1, r.cx, r.x + r.w - 2] : [r.x + 1, r.x + r.w - 2];
       for (const x of xs) for (const y of [r.y + 1, r.y + r.h - 2]) block(kind, x, y);
     } else if (r.type === 'library') {
-      for (const e of E) if (random() < 0.55) wallHang('shelves', e.x + e.ox, e.y + e.oy, -e.ox, -e.oy);
-      for (let k = 0; k < 1 + int(2); k++) block('tableCandles', r.x + 1 + int(Math.max(1, r.w - 2)), r.y + 1 + int(Math.max(1, r.h - 2)));
-      for (let k = 0; k < 2; k++) { const e = E[int(E.length)]; if (e) soft(random() < 0.5 ? 'candles3' : 'candleLit', e.x, e.y); }
+      // Bookcases flush to the walls, reading tables in the middle, books and candles about.
+      let n = Math.max(2, Math.floor(E.length * 0.3));
+      for (const e of E) { if (n <= 0) break; if (against(['bookcaseA', 'bookcaseB', 'bookcaseS'][int(3)], e)) n--; }
+      for (const e of E) if (random() < 0.3) wallHang('shelves', e.x + e.ox, e.y + e.oy, -e.ox, -e.oy);
+      const mid = inner(r);
+      for (let k = 0; k < 1 + int(2) && mid.length; k++) { const i = mid[int(mid.length)]; if (block(random() < 0.5 ? 'tableSmallB' : 'tableCandles', i % W, (i / W) | 0)) soft('stoolRound', i % W + 1, (i / W) | 0); }
+      for (let k = 0; k < 3; k++) { const e = E[int(E.length)]; if (e) soft(['bookBrown', 'bookTan', 'candleThin'][k], e.x, e.y, random() * 6); }
+      putItem(r, { kind: 'page' });
+    } else if (r.type === 'kitchen') {
+      // A worktable or two in the middle, cupboards and barrels round the walls, water buckets by the wall.
+      const mid = inner(r);
+      for (let k = 0; k < (r.w >= 6 ? 2 : 1) && mid.length; k++) { const i = mid[int(mid.length)]; block(k ? 'tableMedClothFood' : 'tableMedFood', i % W, (i / W) | 0, int(4) * Math.PI / 2); }
+      let n = 3 + int(2);
+      for (const e of E) { if (n <= 0) break; if (against(['tableSmallA', 'tableSmallC', 'barrelSmall', 'kegDeco', 'crates'][int(5)], e)) n--; }
+      for (const e of E) if (against('bucket', e)) { kitchenTaps.push({ r, x: e.x, y: e.y }); if (random() < 0.5) break; }
+      for (let k = 0; k < 2; k++) { const e = E[int(E.length)]; if (e) soft(['bottleBrown', 'bottleGreenL', 'plateFoodB'][int(3)], e.x, e.y, random() * 6); }
+      putItem(r, { kind: 'food' });
+      if (random() < 0.6) putItem(r, { kind: 'food' });
+      putItem(r, { kind: 'jar', el: random() < 0.7 ? 'sodium' : 'potassium', n: 2 });
+    } else if (r.type === 'sparring') {
+      // A fenced ring in the middle with a gap on each side, posts at its corners, weapons on the walls.
+      const x0 = r.x + 1, y0 = r.y + 1, x1 = r.x + r.w - 2, y1 = r.y + r.h - 2, mx = (x0 + x1) >> 1, my = (y0 + y1) >> 1;
+      for (let x = x0; x <= x1; x++) for (const y of [y0, y1]) {
+        if (x === mx) continue;
+        if (x === x0 || x === x1) block('post', x, y); else block('barrier', x, y, 0);
+      }
+      for (let y = y0 + 1; y < y1; y++) for (const x of [x0, x1]) if (y !== my) block('barrier', x, y, Math.PI / 2);
+      for (const e of E) if (random() < 0.4) wallHang(random() < 0.5 ? 'swordShield' : 'swordShieldBroken', e.x + e.ox, e.y + e.oy, -e.ox, -e.oy);
+      for (let k = 0; k < 2; k++) { const e = E[int(E.length)]; if (e) against('bench', e, false); }
+      // Something is still practising.
+      for (let k = 0; k < (floorNo >= 3 ? 2 : 1); k++) { const x = mx + (k ? 1 : -1), y = my; if (isFloor(x, y) && !used.has(idx(x, y))) { used.add(idx(x, y)); spawnEnemy('skel', x, y); } }
+      putItem(r, { kind: 'gear', gear: makeGear(floorNo, luck() + 0.15, { slot: 'weapon' }) });
+    } else if (r.type === 'alchemy') {
+      let n = 2 + int(2);
+      for (const e of E) { if (n <= 0) break; if (against(random() < 0.7 ? 'shelvesDeco' : 'bookcaseS', e)) n--; }
+      const mid = inner(r);
+      if (mid.length) { const i = mid[int(mid.length)]; block(random() < 0.5 ? 'tableSmallA' : 'tableSmallC', i % W, (i / W) | 0); }
+      for (const e of E) if (against(random() < 0.5 ? 'kegDeco' : 'bucket', e)) break;
+      for (let k = 0; k < 3; k++) { const e = E[int(E.length)]; if (e) soft(['bottleBrownB', 'bottleGreenC', 'bottleBrown', 'bottleGreenL'][int(4)], e.x, e.y, random() * 6); }
+      const jars = 2 + (random() < 0.4 ? 1 : 0);
+      for (let k = 0; k < jars; k++) { const el = SALTS[int(SALTS.length)]; putItem(r, { kind: 'jar', el, n: SALT[el].rare === 2 ? 1 : 2 }); }
     } else if (r.type === 'storeroom') {
-      const pool = T.props.filter(k => !['pillar', 'column', 'table', 'tableBroken', 'rubble'].includes(k));
+      const pool = [...T.props.filter(k => !['pillar', 'column', 'table', 'tableBroken', 'rubble'].includes(k)), 'crateDeco', 'boxSmallDeco', 'barrelSmall', 'bucketPicks'];
       let n = 3 + int(4);
       for (const e of E) { if (n <= 0) break; if (block(pool[int(pool.length)], e.x, e.y)) n--; }
     } else if (r.type === 'ruined') {
@@ -4328,17 +4425,30 @@ function generate() {
       for (const e of E) { if (n <= 0) break; if (block('rubble', e.x, e.y, faceIn(e.ox, e.oy))) n--; }
       for (let k = 0; k < 2; k++) { const e = E[int(E.length)]; if (e) soft('candleLit', e.x, e.y); }
     } else if (r.type === 'barracks') {
-      let n = 2 + int(3);
-      for (const e of E) { if (n <= 0) break; if (block(random() < 0.6 ? 'bed' : 'bedFrame', e.x, e.y, faceIn(e.ox, e.oy))) n--; }
-      for (const e of E) if (block('trunkLarge', e.x, e.y, faceIn(e.ox, e.oy))) break;
-      for (let k = 0; k < 2; k++) { const e = E[int(E.length)]; if (e) soft('stool', e.x, e.y); }
+      // Bunks along the walls, a footlocker, a table and stools, gear on the walls.
+      let n = 3 + int(3);
+      for (const e of E) { if (n <= 0) break; if (against(['bunk', 'bunk', 'bedA', 'bedB'][int(4)], e)) n--; }
+      for (const e of E) if (against('trunkLarge', e)) break;
+      const mid = inner(r);
+      if (mid.length) { const i = mid[int(mid.length)]; if (block('tableSmallB', i % W, (i / W) | 0)) { soft('stoolRound', i % W - 1, (i / W) | 0); soft('stoolRound', i % W + 1, (i / W) | 0); } }
+      for (const e of E) if (wallHang(random() < 0.5 ? 'keyring' : 'swordShield', e.x + e.ox, e.y + e.oy, -e.ox, -e.oy)) break;
+      if (random() < 0.45) putItem(r, { kind: 'gear', gear: makeGear(floorNo, luck(), { slot: SLOTS[int(SLOTS.length)] }) });
     } else if (r.type === 'feast') {
-      for (let x = r.x + 2; x <= r.x + r.w - 3; x++) {
-        if (!block((x - r.x) % 3 === 2 ? 'tableCloth' : 'tableLong', x, r.cy, Math.PI / 2)) continue;
-        if (random() < 0.7) soft('chair', x, r.cy - 1, 0);
-        if (random() < 0.7) soft('chair', x, r.cy + 1, Math.PI);
+      // One long banquet table down the middle with benches either side and chairs at the heads,
+      // round tables in big halls, banners on the walls.
+      const x0 = r.x + 2, x1 = r.x + r.w - 3;
+      for (let x = x0; x <= x1; x++) {
+        if (!block((x - r.x) % 2 ? 'tableLongClothFood' : 'tableLongCloth', x, r.cy, Math.PI / 2)) continue;
+        if (random() < 0.8) soft('bench', x, r.cy - 1, 0);
+        if (random() < 0.8) soft('bench', x, r.cy + 1, Math.PI);
       }
-      for (let k = 0; k < 2; k++) { const e = E[int(E.length)]; if (e) soft(random() < 0.5 ? 'plates' : 'bottleGreen', e.x, e.y); }
+      soft('chair', x0 - 1, r.cy, Math.PI / 2); soft('chair', x1 + 1, r.cy, -Math.PI / 2);
+      if (r.h >= 7 && r.w >= 7) for (const [x, y] of [[r.x + 1, r.y + 1], [r.x + r.w - 2, r.y + r.h - 2]]) if (block('tableRound', x, y)) { soft('stoolRound', x + 1, y); soft('stoolRound', x, y + (y === r.y + 1 ? 1 : -1)); }
+      let b = 2;
+      for (const e of E) { if (b <= 0) break; if (wallHang(T.banners[int(T.banners.length)], e.x + e.ox, e.y + e.oy, -e.ox, -e.oy)) b--; }
+      for (let k = 0; k < 2; k++) { const e = E[int(E.length)]; if (e) soft(['plates', 'bottleGreen', 'plateFoodA'][int(3)], e.x, e.y, random() * 6); }
+      putItem(r, { kind: 'food' });
+      putItem(r, { kind: 'gold' });
     } else if (r.type === 'vault') {
       let n = 3;
       for (const e of E) { if (n <= 0) break; if (soft(n === 1 ? 'candles3' : 'coinStack', e.x, e.y)) n--; }
@@ -4407,6 +4517,15 @@ function generate() {
     for (const i of tiles) used.add(i);
     hazards.push({ kind: 'puddle', x: seed % W, y: (seed / W) | 0, tiles });
     n--;
+  }
+  // Kitchens: a spill of wash water beside each bucket (handy for alkali salts).
+  for (const t of kitchenTaps) {
+    const ok = i => t.r.cellSet.has(i) && !used.has(i) && map[i] === 1 && !stairDir[i];
+    const tiles = [];
+    for (const [dx, dy] of [...DIRS, [1, 1], [-1, 1], [1, -1], [-1, -1]]) { const i = idx(t.x + dx, t.y + dy); if (ok(i) && tiles.length < 3) tiles.push(i); }
+    if (tiles.length < 2) continue;
+    for (const i of tiles) used.add(i);
+    hazards.push({ kind: 'puddle', x: tiles[0] % W, y: (tiles[0] / W) | 0, tiles });
   }
   if (FORCE_HAZ) {
     // Test bench: one of each hazard right around the start.
@@ -5000,6 +5119,25 @@ function pickup() {
       msg('You pick up a healing potion.');
       popup(P.x, P.y, '+potion', 'red');
       if (!sfx('bottle', 0.5)) sound(660, 0.12, 'triangle', 990, 0.08);
+      changed = true;
+    } else if (item.kind === 'food' && dist < 0.72 && P.hp < P.maxHp) {
+      item.taken = true; levelGroup.remove(item.mesh); item.mesh = null;
+      const heal = Math.min(3 + Math.floor(floorNo / 3), P.maxHp - P.hp);
+      P.hp += heal;
+      popup(P.x, P.y, `+${heal}`, 'green', 1.6);
+      msg(['Stale bread and hard cheese. Still food.', 'A cold leg of something. You eat it anyway.', 'Salted meat, long cured. It holds.'][int(3)] + ` (+${heal} health)`);
+      if (!sfx('bubble', 0.4)) sound(440, 0.15, 'triangle', 660, 0.06);
+      changed = true;
+    } else if (item.kind === 'jar' && dist < 0.72) {
+      item.taken = true; levelGroup.remove(item.mesh); item.mesh = null;
+      grantSalt(item.el, item.n ?? 2, 'A stoppered jar:');
+      if (!sfx('bottle', 0.5)) sound(880, 0.1, 'triangle', 1200, 0.06);
+      changed = true;
+    } else if (item.kind === 'page' && dist < 0.72) {
+      item.taken = true; levelGroup.remove(item.mesh); item.mesh = null;
+      const k = SALTS.filter(x => SALT[x].rare >= 1)[int(SALTS.filter(x => SALT[x].rare >= 1).length)];
+      grantSalt(k, 1, `A torn page from a Lamplighter's notes, folded round`);
+      if (!sfx('latch', 0.4)) sound(660, 0.1, 'triangle', 990, 0.05);
       changed = true;
     } else if (item.kind === 'gold' && dist < 1.25) {
       item.taken = true; levelGroup.remove(item.mesh); item.mesh = null;
@@ -7038,7 +7176,7 @@ function updateShocks(wdt) {
 }
 
 // ---------- hazards: kegs, puddles, braziers and spore pods that answer to the elements ----------
-let hazards = [], puddleAt = new Map(), litReward = false, hzSeen = new Set();
+let hazards = [], puddleAt = new Map(), litReward = false, hzSeen = new Set(), kitchenTaps = [], roomsSeen = new Set();
 const HAZ_R = { keg: 0.3, brazier: 0.28, pod: 0.27 };
 // Each depth leaves its own trouble lying about.
 const THEME_HAZ = {
@@ -7544,8 +7682,8 @@ function save() {
     hazards: hazards.filter(h => !h.gone).map(({ kind, x, y, tiles, lit }) => ({ kind, x, y, tiles, lit })), litReward,
     sconces: sconces.map(({ x, y, dx, dy, lit }) => ({ x, y, dx, dy, lit })), stairs,
     arena: arena && { x: arena.x, y: arena.y, w: arena.w, h: arena.h, gates: arena.gates, done: arena.done },
-    decor: decor.map(({ kind, x, y, dx, dy, rot, soft }) => ({ kind, x, y, dx, dy, rot, soft })),
-    items: items.filter(i => !(i.kind === 'gear' && i.taken)).map(({ kind, x, y, taken, gear, vault, uses }) => ({ kind, x, y, taken, gear, vault, uses })),
+    decor: decor.map(({ kind, x, y, dx, dy, rot, soft, wall }) => ({ kind, x, y, dx, dy, rot, soft, wall })),
+    items: items.filter(i => !(i.kind === 'gear' && i.taken)).map(({ kind, x, y, taken, gear, vault, uses, el, n }) => ({ kind, x, y, taken, gear, vault, uses, el, n })),
     enemies: enemies.filter(e => e.hp > 0).map(({ kind, x, y, hp, maxHp, dmg, stun, awake, bleed, minion, phase2, elite, ename, guard }) => ({ kind, x, y, hp, maxHp, dmg, stun, awake, bleed, minion, phase2, elite, ename, guard })),
     P: { x: P.x, y: P.y, hp: P.hp, maxHp: P.maxHp, baseHp: P.baseHp, potions: P.potions, cd: P.cd, relics: P.relics, phoenixUsed: P.phoenixUsed, face: P.face, curse: P.curse, gear: P.gear, heat: P.heat, mix: P.mix, blade: P.blade, salts: P.salts },
   });
@@ -7558,7 +7696,7 @@ function restore(s) {
     logLines = s.log ?? [];
     map = Uint8Array.from(s.map, ch => +ch);
     explored = Uint8Array.from(s.explored, ch => +ch);
-    sconces = s.sconces; stairs = s.stairs; vigil = null; floorLit = !!s.floorLit || s.sconces.every(o => o.lit); items = s.items; decor = s.decor ?? [];
+    sconces = s.sconces; stairs = s.stairs; vigil = null; roomsSeen = new Set(); floorLit = !!s.floorLit || s.sconces.every(o => o.lit); items = s.items; decor = s.decor ?? [];
     arena = s.arena ? { ...s.arena, gateSet: new Set(s.arena.gates), locked: false } : null;
     zone = s.zone?.length === W * H ? Uint8Array.from(s.zone, ch => parseInt(ch, 36)) : new Uint8Array(W * H);
     fam = s.fam?.length === W * H ? Uint8Array.from(s.fam, ch => +ch) : new Uint8Array(W * H);
@@ -7804,6 +7942,8 @@ function update(dt) {
   // Visibility & fog refresh only when integer tile changes
   const tx = Math.round(P.x), ty = Math.round(P.y);
   if (tx !== playerTileX || ty !== playerTileY) {
+    const zt = ZONES[zone?.[idx(tx, ty)]];
+    if (ROOM_FLAVOR[zt] && !roomsSeen.has(zt)) { roomsSeen.add(zt); msg(ROOM_FLAVOR[zt]); }
     computeVisible();
     refreshFog();
     refreshLights();
@@ -7941,7 +8081,7 @@ function drawMinimap() {
       g.fillStyle = PALETTE.cyan;
       g.beginPath(); g.moveTo(px, py - r); g.lineTo(px + r * 0.8, py); g.lineTo(px, py + r); g.lineTo(px - r * 0.8, py); g.closePath(); g.fill();
     } else if (it.kind === 'gear') dot(it.x, it.y, s * 0.28, PALETTE[RARITIES[it.gear?.tier ?? 0]?.color] ?? PALETTE.foreground);
-    else dot(it.x, it.y, s * 0.2, it.kind === 'potion' ? PALETTE.red : PALETTE.yellow);
+    else dot(it.x, it.y, s * 0.2, it.kind === 'potion' ? PALETTE.red : it.kind === 'jar' ? SALT[it.el]?.flame ?? PALETTE.yellow : it.kind === 'food' ? PALETTE.green : it.kind === 'page' ? PALETTE.foreground : PALETTE.yellow);
   }
   for (const o of sconces) {
     if (!explored[idx(o.x, o.y)]) continue;
