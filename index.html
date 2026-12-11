@@ -158,6 +158,7 @@
 <script src="assets.js"></script>
 </head>
 <body>
+<div id="fade" style="position:fixed;inset:0;background:#000;opacity:0;pointer-events:none"></div>
 <div id="hud">
   <div>
     <div id="floor"><span id="floorno">FLOOR 1</span> <span id="sconcetext"></span> <span id="timepill" style="display:none">SLOW</span></div>
@@ -244,6 +245,7 @@
     <tr><td class="key">F</td><td>Drink a healing potion</td></tr>
     <tr><td class="key">G / X</td><td>Equip loot you stand on, or break it down into salts by what it's made of</td></tr>
     <tr><td class="key">E</td><td>Relight a sconce, descend, or use a shrine</td></tr>
+    <tr><td class="key">C</td><td>Switch between the diorama view (one room at a time, like the old isometric adventures) and the follow camera</td></tr>
     <tr><td class="key">V</td><td>Full map. The corner map marks stairs, chests and the vault (ringed while its champion lives)</td></tr>
     <tr><td class="key">I / Tab</td><td>The Liber Ignis: your stats, salts and mix (click to set), and every reaction you've discovered</td></tr>
     <tr><td class="key">N</td><td>New run (title screen)</td></tr>
@@ -344,6 +346,7 @@ document.body.prepend(renderer.domElement);
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(PALETTE.background);
 scene.fog = new THREE.Fog(PALETTE.background, 13, 26);
+const sceneFog = scene.fog;
 
 const camera = new THREE.PerspectiveCamera(50, innerWidth / innerHeight, 0.1, 200);
 
@@ -394,7 +397,7 @@ const ACTIONS = {
   left: ['ArrowLeft', 'KeyA'], right: ['ArrowRight', 'KeyD'], up: ['ArrowUp', 'KeyW'], down: ['ArrowDown', 'KeyS'],
   action: ['Space', 'Enter'], dodge: ['ShiftLeft', 'ShiftRight'], descend: ['KeyE'],
   pause: ['Escape', 'KeyP'], leave: ['KeyQ'], mute: ['KeyM'], help: ['Slash'],
-  skill1: ['Digit1', 'Numpad1'], skill2: ['Digit2', 'Numpad2'], skill3: ['Digit3', 'Numpad3'], spell1: ['Digit4', 'Numpad4'], spell2: ['Digit5', 'Numpad5'], potion: ['KeyF'], heat: ['KeyR'], mixA: ['KeyT'], mixB: ['KeyY'], newrun: ['KeyN'], equip: ['KeyG'], scrap: ['KeyX'], sheet: ['KeyI', 'Tab'], map: ['KeyV'],
+  skill1: ['Digit1', 'Numpad1'], skill2: ['Digit2', 'Numpad2'], skill3: ['Digit3', 'Numpad3'], spell1: ['Digit4', 'Numpad4'], spell2: ['Digit5', 'Numpad5'], potion: ['KeyF'], heat: ['KeyR'], mixA: ['KeyT'], mixB: ['KeyY'], view: ['KeyC'], newrun: ['KeyN'], equip: ['KeyG'], scrap: ['KeyX'], sheet: ['KeyI', 'Tab'], map: ['KeyV'],
 };
 const _held = new Set(), _pressed = new Set(), _stepPressed = new Set();
 let _inStep = false;
@@ -2435,7 +2438,7 @@ const popups = [], arrows = [];
 const G = {}, M = {};
 const tileOf = new Int32Array(W * H), wallOf = new Int32Array(W * H);
 const camFocus = new THREE.Vector3();
-let camOffset = new THREE.Vector3(0, 11.5, 6.5);
+let camOffset = new THREE.Vector3(0, 11.5, 6.5), camDist = 20;
 
 // ---------- art ----------
 function stoneTexture(kind) {
@@ -4286,6 +4289,9 @@ function generate() {
     r.cellSet = new Set(r.cells);
     if (r.prefab) r.prefab.rows.forEach((row, j) => row.forEach((c, i) => { if (c !== '.') reserved.add(idx(r.x + i, r.y + j)); }));
   }
+  // Each room is its own region for the diorama view; corridors and the barracks hall are region 0.
+  regionMap = new Uint8Array(W * H);
+  rooms.forEach((r, k) => { if (!r.spine) for (const i of r.cells) regionMap[i] = k + 1; });
   // Every floor past the first hides a vault, and every vault has its champion.
   if (floorNo >= 2 && !bossFloor) {
     const c = others.filter(r => !r.spine && !r.prefab && r.w >= 5 && r.h >= 5 && r.cells.length >= 16);
@@ -4551,8 +4557,15 @@ function generate() {
         case 'c': soft(random() < 0.5 ? 'candles3' : 'candleThin', x, y); break;
         case 'k': soft(random() < 0.5 ? 'bookBrown' : 'bookTan', x, y, random() * 6); break;
         case '*': {
-          const d = wallDir(x, y);
-          if (d && !seen.has(idx(x + d[0], y + d[1]))) { seen.add(idx(x + d[0], y + d[1])); sconces.push({ x: x + d[0], y: y + d[1], dx: -d[0], dy: -d[1], lit: false }); }
+          // Sconces go on a back (north) or east wall, which the diorama view never cuts away.
+          const ok = (fx, fy) => [[0, -1], [1, 0]].find(([dx, dy]) => inb(fx + dx, fy + dy) && map[idx(fx + dx, fy + dy)] === 0 && !seen.has(idx(fx + dx, fy + dy)));
+          let fx = x, fy = y, d = ok(x, y);
+          if (!d) {
+            let best = null;
+            for (const i of r.cells) { const cx = i % W, cy = (i / W) | 0; if (map[i] === 1 && ok(cx, cy) && (!best || Math.hypot(cx - x, cy - y) < Math.hypot(best[0] - x, best[1] - y))) best = [cx, cy]; }
+            if (best) { [fx, fy] = best; d = ok(fx, fy); }
+          }
+          if (d) { seen.add(idx(fx + d[0], fy + d[1])); sconces.push({ x: fx + d[0], y: fy + d[1], dx: -d[0], dy: -d[1], lit: false }); }
           break;
         }
         case 'W': hang(random() < 0.6 ? 'swordShield' : 'swordShieldBroken', x, y); break;
@@ -4677,7 +4690,7 @@ function generate() {
   // Sconces and wall hangings on walls that actually face this room's floor.
   for (const r of rooms) {
     if (r.prefab && r.prefab.rows.some(row => row.includes('*'))) continue;
-    const E = edges(r), n = 1 + (r.cells.length > 40 ? 1 : 0) + (r.spine ? 2 : 0);
+    const E = edges(r).filter(e => e.oy === -1 || e.ox === 1), n = 1 + (r.cells.length > 40 ? 1 : 0) + (r.spine ? 2 : 0);
     for (let k = 0; k < n && k < E.length; k++) {
     const e = E[k], x = e.x + e.ox, y = e.y + e.oy, dx = -e.ox, dy = -e.oy;
     if (!inb(x, y) || map[idx(x, y)] !== 0 || seen.has(idx(x, y))) continue;
@@ -4753,7 +4766,7 @@ function generate() {
       if (r.spine || r === arenaRoom) continue;
       const ring = [];
       for (let x = r.x; x < r.x + r.w; x++) ring.push([x, r.y - 1, 0, 1, 1, 0]);
-      for (let y = r.y; y < r.y + r.h; y++) { ring.push([r.x - 1, y, 1, 0, 0, 1]); ring.push([r.x + r.w, y, -1, 0, 0, 1]); }
+      for (let y = r.y; y < r.y + r.h; y++) ring.push([r.x + r.w, y, -1, 0, 0, 1]);   // back and east walls: the ones that stay standing
       for (const [x, y, dx, dy, ax, ay] of ring) {
         const i = idx(x, y);
         if (!inb(x, y) || map[i] !== 1 || stairDir[i] || hmap[i] !== hmap[idx(x + dx, y + dy)]) continue;
@@ -4868,6 +4881,7 @@ function layoutLevel() {
   playerMesh.position.set(P.x, 0, P.y);
   playerMesh.rotation.y = P.face;
   camFocus.copy(playerMesh.position);
+  curRegion = -1; snapView = true;
   buildShade();
 }
 
@@ -4938,7 +4952,7 @@ function maskShade() {
     g.clearRect(0, 0, l.out.width, l.out.height);
     g.drawImage(l.soft, 0, 0);
     g.globalCompositeOperation = 'destination-in';
-    g.drawImage(tileMask(i => explored[i]), 0, 0);
+    g.drawImage(tileMask(i => seenTile(i)), 0, 0);
     g.globalCompositeOperation = 'source-over';
     l.tex.needsUpdate = true;
   }
@@ -5034,6 +5048,80 @@ function lineClear(x0, y0, x1, y1) {
   return true;
 }
 
+// ---------- the diorama view: one room at a time, framed from a fixed three-quarter angle ----------
+// regionMap tags each floor tile with its room (1, 2, ...) or 0 for corridors and halls.
+let VIEW = 'diorama', regionMap = new Uint8Array(W * H), curRegion = -1, shown = new Uint8Array(W * H);
+let roomBox = null, fadeLevel = 0, viewFocus = new THREE.Vector3(), viewDist = 14, snapView = true;
+const DIO_DIR = new THREE.Vector3(-0.62, 0.78, 0.62).normalize();      // camera sits south-west of what it looks at
+const diorama = () => VIEW === 'diorama';
+const seenTile = i => diorama() ? !!shown[i] : !!explored[i];
+const regionAt = (x, y) => { const tx = Math.round(x), ty = Math.round(y); return inb(tx, ty) ? regionMap[idx(tx, ty)] : 0; };
+// Which region the hero is in. A doorway tile next to the room you are in still counts as that room,
+// so stepping through a one-tile gap between rooms doesn't flicker between views.
+function pickRegion(px, py) {
+  const i = idx(px, py), rid = regionMap[i];
+  if (rid) return rid;
+  if (curRegion > 0 && DIRS.some(([dx, dy]) => inb(px + dx, py + dy) && regionMap[idx(px + dx, py + dy)] === curRegion)) return curRegion;
+  return 0;
+}
+function buildShown(rid) {
+  shown.fill(0);
+  if (rid > 0) {
+    let x0 = W, y0 = H, x1 = 0, y1 = 0;
+    const cells = [];
+    for (let i = 0; i < W * H; i++) if (regionMap[i] === rid) { cells.push(i); const x = i % W, y = (i / W) | 0; x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
+    roomBox = { x0, y0, x1, y1 };
+    // the room, two steps into each exit, and every wall touching either
+    let front = cells.slice();
+    for (const i of cells) shown[i] = 1;
+    for (let step = 0; step < 2; step++) {
+      const next = [];
+      for (const i of front) { const x = i % W, y = (i / W) | 0; for (const [dx, dy] of DIRS) { const j = idx(x + dx, y + dy); if (inb(x + dx, y + dy) && !shown[j] && map[j] && !regionMap[j]) { shown[j] = 1; next.push(j); } } }
+      front = next;
+    }
+  } else {
+    roomBox = null;
+    for (let i = 0; i < W * H; i++) if (vis[i] && map[i] && (!regionMap[i] || Math.hypot(i % W - P.x, ((i / W) | 0) - P.y) < 1.6)) shown[i] = 1;
+  }
+  for (let i = 0; i < W * H; i++) if (shown[i] && map[i]) {
+    const x = i % W, y = (i / W) | 0;
+    for (const [dx, dy] of NEAR8) { const j = idx(x + dx, y + dy); if (inb(x + dx, y + dy) && map[j] === 0) shown[j] = 2; }
+  }
+  for (let i = 0; i < W * H; i++) if (shown[i]) explored[i] = 1;
+}
+// Called whenever the hero changes tile: a new room flips the view (a quick dip to black).
+function updateRegion() {
+  if (!diorama() || !map) return;
+  const rid = pickRegion(Math.round(P.x), Math.round(P.y));
+  if (rid !== curRegion) {
+    if (curRegion !== -1) fadeLevel = 1;
+    curRegion = rid;
+    snapView = true;
+  }
+  buildShown(curRegion);
+  if (curRegion > 0) for (let i = 0; i < W * H; i++) vis[i] = shown[i] ? 1 : 0;
+}
+// Where the camera looks and from how far: a room is framed whole, a corridor follows you.
+function viewTarget() {
+  const aspect = innerWidth / innerHeight, tanH = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
+  if (roomBox && curRegion > 0) {
+    const w = roomBox.x1 - roomBox.x0 + 1, h = roomBox.y1 - roomBox.y0 + 1, s = w + h;
+    viewFocus.set((roomBox.x0 + roomBox.x1) / 2 + 0.25, 0, (roomBox.y0 + roomBox.y1) / 2 - 0.25);
+    viewDist = Math.max((0.47 * s / 2 + 1.1) / tanH, (0.72 * s / 2 + 0.9) / (tanH * aspect)) * 1.06;
+  } else {
+    viewFocus.set(playerMesh.position.x, 0, playerMesh.position.z);
+    viewDist = Math.max(9.5 / (2 * tanH), 13 / (2 * tanH * aspect));
+  }
+}
+function setView(v) {
+  VIEW = v; saved.set('view', v);
+  camera.fov = v === 'diorama' ? 24 : 50; camera.updateProjectionMatrix();
+  scene.fog = v === 'diorama' ? null : sceneFog;
+  curRegion = -1;
+  computeVisible(); refreshFog(); refreshLights();
+  msg(v === 'diorama' ? 'Diorama view: one room at a time. (C switches back.)' : 'Follow view. (C for the diorama view.)');
+}
+
 function computeVisible() {
   vis.fill(0);
   const px = Math.round(P.x), py = Math.round(P.y), R = sight();
@@ -5048,6 +5136,7 @@ function computeVisible() {
   }
   for (let i = 0; i < W * H; i++) if (vis[i]) explored[i] = 1;
   playerTileX = px; playerTileY = py;
+  updateRegion();
   playerBfs = bfs(px, py);
 }
 
@@ -5065,18 +5154,27 @@ function wallCutTarget(i) {
   const e = (dx / 2.7) ** 2 + ((dz - 1.3) / 1.9) ** 2;
   return THREE.MathUtils.clamp((1 - e) / 0.45, 0, 1) * THREE.MathUtils.clamp((dz - 0.15) / 0.5, 0, 1);
 }
+// Diorama: a room's south and west walls are cut to stubs; in a corridor, walls between you and the camera sink.
+function dioramaCut(i) {
+  const x = i % W, y = (i / W) | 0;
+  if (roomBox && curRegion > 0) return y > roomBox.y1 || x < roomBox.x0 ? 1 : 0;
+  const dx = x - P.x, dz = y - P.y, toward = (-dx + dz) * 0.707, side = (dx + dz) * 0.707;
+  if (toward < 0.15) return 0;
+  const e = (side / 2.6) ** 2 + ((toward - 1.4) / 2.1) ** 2;
+  return THREE.MathUtils.clamp((1 - e) / 0.45, 0, 1) * THREE.MathUtils.clamp((toward - 0.15) / 0.5, 0, 1);
+}
 function updateWallCut(dt) {
   if (!P || !explored) return;
-  const touched = new Set();
+  const touched = new Set(), dio = diorama();
   for (const t of tileInst) {
     if (!t.wall) continue;
-    const near = Math.abs(t.i % W - P.x) < 4 && (t.i / W | 0) - P.y > -1 && (t.i / W | 0) - P.y < 4.5;
+    const near = dio ? !!shown[t.i] : Math.abs(t.i % W - P.x) < 4 && (t.i / W | 0) - P.y > -1 && (t.i / W | 0) - P.y < 4.5;
     if (!near && t.cut < 0.002) continue;
-    const goal = near ? wallCutTarget(t.i) : 0;
+    const goal = near ? (dio ? dioramaCut(t.i) : wallCutTarget(t.i)) : 0;
     const next = THREE.MathUtils.damp(t.cut, goal, 7, dt);
     if (Math.abs(next - t.cut) < 0.0005) continue;
     t.cut = Math.abs(next - goal) < 0.002 ? goal : next;
-    if (explored[t.i]) { t.mesh.setMatrixAt(t.n, wallMatrix(t)); touched.add(t.mesh); }
+    if (seenTile(t.i)) { t.mesh.setMatrixAt(t.n, wallMatrix(t)); touched.add(t.mesh); }
   }
   for (const m of touched) m.instanceMatrix.needsUpdate = true;
 }
@@ -5084,17 +5182,19 @@ function updateWallCut(dt) {
 function refreshFog() {
   const dim = DARK ? 0.3 : 0.6;
   for (const t of tileInst) {
-    t.mesh.setMatrixAt(t.n, explored[t.i] ? wallMatrix(t) : _zero);
+    t.mesh.setMatrixAt(t.n, seenTile(t.i) ? wallMatrix(t) : _zero);
     t.mesh.setColorAt(t.n, _c.setScalar(vis[t.i] ? 1 : dim).multiply(themeTint));
   }
   for (const m of [floorMesh, wallMesh, ...Object.values(artFloors), ...Object.values(artWalls), ...Object.values(artLevel), artPosts]) if (m) { m.instanceMatrix.needsUpdate = true; m.instanceColor.needsUpdate = true; }
-  for (const d of decor) if (d.mesh) d.mesh.visible = !!explored[idx(d.x, d.y)];
-  for (const t of traps) if (t.mesh) t.mesh.visible = !!explored[idx(t.x, t.y)];
-  for (const h of hazards) if (h.mesh) h.mesh.visible = !h.gone && (h.tiles ? h.tiles.some(i => explored[i]) : !!explored[idx(h.x, h.y)]);
-  for (const item of items) if (item.mesh) item.mesh.visible = !!explored[idx(item.x, item.y)];
-  for (const s of sconces) s.mesh.visible = !!explored[idx(s.x, s.y)];
-  stairsMesh.visible = !!explored[idx(stairs.x, stairs.y)];
-  const ex = explored.reduce((n, v) => n + v, 0);
+  // In the diorama view, hangings on the cut-down near walls are hidden with them.
+  const nearCut = (x, y) => diorama() && roomBox && (y > roomBox.y1 || x < roomBox.x0);
+  for (const d of decor) if (d.mesh) d.mesh.visible = seenTile(idx(d.x, d.y)) && !(d.dx !== undefined && d.kind !== 'doorway' && nearCut(d.x, d.y));
+  for (const t of traps) if (t.mesh) t.mesh.visible = seenTile(idx(t.x, t.y));
+  for (const h of hazards) if (h.mesh) h.mesh.visible = !h.gone && (h.tiles ? h.tiles.some(i => seenTile(i)) : seenTile(idx(h.x, h.y)));
+  for (const item of items) if (item.mesh) item.mesh.visible = seenTile(idx(item.x, item.y));
+  for (const s of sconces) s.mesh.visible = seenTile(idx(s.x, s.y)) && !nearCut(s.x, s.y);
+  stairsMesh.visible = seenTile(idx(stairs.x, stairs.y));
+  const ex = diorama() ? shown.reduce((n, v) => n * 31 + v, 7) + curRegion : explored.reduce((n, v) => n + v, 0);
   if (ex !== shadeExplored) { shadeExplored = ex; maskShade(); }
 }
 let shadeExplored = -1;
@@ -6503,8 +6603,9 @@ function startVigil() {
   const pool = kinds.length ? kinds : ['skel', 'rat'];
   const want = Math.min(7, 2 + Math.floor(floorNo / 2)), spots = [];
   for (let tries = 0; tries < 400 && spots.length < want; tries++) {
-    const a = random() * Math.PI * 2, d = 4 + random() * 4, x = Math.round(P.x + Math.sin(a) * d), y = Math.round(P.y + Math.cos(a) * d);
+    const a = random() * Math.PI * 2, d = (diorama() && curRegion > 0 ? 2.2 : 4) + random() * 4, x = Math.round(P.x + Math.sin(a) * d), y = Math.round(P.y + Math.cos(a) * d);
     if (!inb(x, y) || !isFloor(x, y) || spots.some(q => Math.hypot(q[0] - x, q[1] - y) < 1.2) || Math.hypot(stairs.x - x, stairs.y - y) < 1) continue;
+    if (diorama() && curRegion > 0 && regionMap[idx(x, y)] !== curRegion) continue;
     spots.push([x, y]);
   }
   if (!spots.length) { endVigil(); return; }
@@ -6717,6 +6818,11 @@ function updateEnemies(wdt) {
   for (const e of enemies) {
     if (dead) return;
     if (e.hp <= 0) continue;
+    // Diorama: foes in other rooms hold still until you walk in (in a corridor, only those you can see act).
+    if (diorama() && curRegion >= 0 && !KINDS[e.kind].boss) {
+      const rg = regionAt(e.x, e.y);
+      if (curRegion > 0 ? rg !== curRegion && !shown[idx(Math.round(e.x), Math.round(e.y))] : rg !== 0 && !visAt(e.x, e.y)) continue;
+    }
     const K = KINDS[e.kind];
     if (e.bleed > 0) {
       e.bleed = Math.max(0, e.bleed - wdt);
@@ -8018,7 +8124,7 @@ function save() {
   if (FIXED_SEED || FORCE_FLOOR || dead) return;
   saved.set('state', {
     v: 3, floorNo, runTime, floorLit, gold, goldSpent, kills, choice, log: logLines,
-    map: Array.from(map).join(''), explored: Array.from(explored).join(''), zone: Array.from(zone, n => n.toString(36)).join(''), fam: Array.from(fam).join(''),
+    map: Array.from(map).join(''), explored: Array.from(explored).join(''), zone: Array.from(zone, n => n.toString(36)).join(''), fam: Array.from(fam).join(''), region: Array.from(regionMap, n => n.toString(36)).join(''),
     hmap: Array.from(hmap, v => v + 1).join(''), stairs2: Array.from(stairDir).join(''),
     traps: traps.map(({ x, y, ph }) => ({ x, y, ph })),
     hazards: hazards.filter(h => !h.gone).map(({ kind, x, y, tiles, lit }) => ({ kind, x, y, tiles, lit })), litReward,
@@ -8041,6 +8147,7 @@ function restore(s) {
     sconces = s.sconces; stairs = s.stairs; vigil = null; roomsSeen = new Set(); floorLit = !!s.floorLit || s.sconces.every(o => o.lit); items = s.items; decor = s.decor ?? [];
     arena = s.arena ? { ...s.arena, gateSet: new Set(s.arena.gates), locked: false } : null;
     zone = s.zone?.length === W * H ? Uint8Array.from(s.zone, ch => parseInt(ch, 36)) : new Uint8Array(W * H);
+    regionMap = s.region?.length === W * H ? Uint8Array.from(s.region, ch => parseInt(ch, 36)) : new Uint8Array(W * H);
     fam = s.fam?.length === W * H ? Uint8Array.from(s.fam, ch => +ch) : new Uint8Array(W * H);
     traps = s.traps ?? [];
     hazards = (s.hazards ?? []).map(h => ({ ...h }));
@@ -8081,6 +8188,10 @@ function newRun() {
 
 function reset() {
   clearSpells();
+  VIEW = saved.get('view', 'diorama') === 'follow' ? 'follow' : 'diorama';
+  camera.fov = diorama() ? 24 : 50; camera.updateProjectionMatrix();
+  scene.fog = diorama() ? null : sceneFog;
+  curRegion = -1; snapView = true;
   dead = false; shake = 0; flashLevel = 0; worldScale = 1; timePulse = 0; hitStop = 0; bulletTime = 0; combo.n = 0; combo.t = 0; shocks.length = 0; shroudWas = 0;
   clearBossHazards();
   playerTileX = -99; playerTileY = -99; saveTimer = 0; hudTimer = 0;
@@ -8133,6 +8244,11 @@ function update(dt) {
   let mx = (isHeld('right') ? 1 : 0) - (isHeld('left') ? 1 : 0);
   let my = (isHeld('down') ? 1 : 0) - (isHeld('up') ? 1 : 0);
   if (mx && my) { mx *= Math.SQRT1_2; my *= Math.SQRT1_2; }
+  if (diorama() && (mx || my)) {
+    // The diorama camera looks north-east, so screen up is world north-east: turn the keys to match.
+    [mx, my] = [(mx - my) * Math.SQRT1_2, (mx + my) * Math.SQRT1_2];
+  }
+  if (wasPressed('view')) setView(diorama() ? 'follow' : 'diorama');
 
   clock += dt;
   // The torch: hold to heat the blade. You plant your feet and can't swing while you do.
@@ -8595,7 +8711,7 @@ function draw(dt) {
     if (e.hp <= 0 || !e.mesh) continue;
     const ex0 = e.mesh.position.x, ez0 = e.mesh.position.z;
     animBody(e.mesh, e.x, e.y, Math.max(wdt, dt * 0.35));
-    const seen = visAt(e.x, e.y) || (e.beacon > clock && e.hp > 0);
+    const seen = (visAt(e.x, e.y) && (!diorama() || !!shown[idx(Math.round(e.x), Math.round(e.y))])) || (e.beacon > clock && e.hp > 0 && !diorama());
     e.mesh.visible = seen;
     const face = (e.elite === 'ironclad' && !e.windup ? e.guardFace : e.face) ?? Math.atan2(P.x - e.x, P.y - e.y);
     e.mesh.rotation.y = dampAngle(e.mesh.rotation.y, e.awake ? face : e.mesh.rotation.y, 10, Math.max(wdt, dt * 0.2));
@@ -8822,10 +8938,23 @@ function draw(dt) {
   $('flash').style.opacity = flashLevel;
 
   // camera
-  camFocus.x = THREE.MathUtils.damp(camFocus.x, playerMesh.position.x, 8, dt);
-  camFocus.z = THREE.MathUtils.damp(camFocus.z, playerMesh.position.z, 8, dt);
-  camera.position.copy(camFocus).add(camOffset);
-  camera.lookAt(camFocus.x, 0, camFocus.z - 0.6);
+  fadeLevel = Math.max(0, fadeLevel - dt * 4);
+  $('fade').style.opacity = fadeLevel;
+  if (diorama() && map) {
+    viewTarget();
+    if (snapView) { camFocus.copy(viewFocus); camDist = viewDist; snapView = false; }
+    const k = roomBox && curRegion > 0 ? 6 : 8;
+    camFocus.x = THREE.MathUtils.damp(camFocus.x, viewFocus.x, k, dt);
+    camFocus.z = THREE.MathUtils.damp(camFocus.z, viewFocus.z, k, dt);
+    camDist = THREE.MathUtils.damp(camDist, viewDist, 4, dt);
+    camera.position.copy(camFocus).addScaledVector(DIO_DIR, camDist);
+    camera.lookAt(camFocus.x, 0, camFocus.z);
+  } else {
+    camFocus.x = THREE.MathUtils.damp(camFocus.x, playerMesh.position.x, 8, dt);
+    camFocus.z = THREE.MathUtils.damp(camFocus.z, playerMesh.position.z, 8, dt);
+    camera.position.copy(camFocus).add(camOffset);
+    camera.lookAt(camFocus.x, 0, camFocus.z - 0.6);
+  }
 }
 
 // =============================================================================
