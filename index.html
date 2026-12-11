@@ -3442,6 +3442,7 @@ Object.assign(FLOOR_DECOR, {
   tableRound: 0.34, tableRoundL: 0.3, post: 0.22, barrier: 0.24, barrierColumn: 0.24, bookcaseA: 0.24, bookcaseB: 0.24, bookcaseS: 0.3,
   shelvesDeco: 0.32, bookBrown: 0.6, bookTan: 0.6, bunk: 0.3, bedA: 0.3, bedB: 0.3, crateDeco: 0.38, boxSmallDeco: 0.4, candleThin: 0.5,
   rocksGold: 0.3, pickaxe: 0.4,
+  rocksSmall: 0.2, candleSingle: 0.42, candleMelted: 0.42, bookGrey: 0.6, coin: 0.6, plateSmall: 0.55, plateSingle: 0.38, bottleSmallG: 0.4, keySmall: 0.45, rubbleHalf: 0.09,
 });
 // How far furniture set against a wall is pushed toward it, so bookcases sit flush instead of mid-tile.
 const WALL_PUSH = { bookcaseA: 0.42, bookcaseB: 0.4, bookcaseS: 0.4, shelvesDeco: 0.34, bunk: 0.04, bedA: 0.04, bedB: 0.04, bench: 0.28,
@@ -3553,33 +3554,34 @@ const ROOM_FLAVOR = {
 const WALL_MOUNT = new Set(['bannerRed', 'bannerBlue', 'bannerGreen', 'bannerYellow', 'bannerWhite', 'bannerBrown', 'shelves']);
 const LARGE_TILES = new Set(['floorLarge', 'floorRocks', 'woodL', 'dirtRocky']);
 const FLOOR_KEYS = ['floor', 'floorBroken', 'floorDecorated', 'dirtA', 'dirtB', 'dirtC', 'dirtD', 'dirtWeeds', 'floorLarge', 'floorRocks', 'weedsA', 'weedsB', 'woodS', 'woodSD', 'woodL', 'dirtRocky'];
-const WALL_KEYS = ['wall', 'wallCracked', 'wallShelves', 'wallWindow', 'wallArched', 'wallBroken', 'wallGated', 'wallWindowOpen', 'wallArchGated', 'wallPillar', 'wallScaffold'];
+const WALL_KEYS = ['wall', 'wallCracked', 'wallShelves', 'wallWindow', 'wallArched', 'wallBroken', 'wallGated', 'wallWindowOpen', 'wallArchGated', 'wallPillar', 'wallScaffold',
+  'wallInset', 'wallInsetCandles', 'wallInsetShelves', 'wallInsetShelvesA', 'wallInsetShelvesB', 'wallInsetBroken', 'wallBarred'];
 // Every five floors the deep changes character; a boss floor closes out its theme.
 const THEMES = [
   { name: 'The Old Halls', tint: ['foreground', 0], light: 'orange',
     floors: [[3, { floor: 78, floorBroken: 13, floorDecorated: 9 }], [1, { floorLarge: 8, floorRocks: 1 }]], hall: { dirtA: 1, dirtB: 1, dirtC: 1, dirtD: 1, dirtWeeds: 0.6, floor: 0.6 },
-    walls: { wall: 70, wallCracked: 8, wallShelves: 7, wallWindow: 7, wallArched: 8 },
+    walls: { wall: 62, wallCracked: 8, wallShelves: 6, wallWindow: 6, wallArched: 7, wallInset: 4, wallInsetCandles: 4, wallScaffold: 4 },
     banners: ['bannerRed', 'bannerYellow'], props: ['barrel', 'box', 'pillar', 'barrelLarge', 'keg', 'crates', 'boxStacked', 'table', 'trunk'],
     rooms: { plain: 2, pillared: 1.5, library: 1.5, storeroom: 1, trap: 1, vault: 0.7, kitchen: 1.2, feast: 1.2, alchemy: 0.8, sparring: 0.8, barracks: 0.6 },
     layout: { style: 'rooms', count: 12, w: [4, 10], h: [4, 8], wind: 0.35, wide: 0.2, loops: 3, deadEnds: 2,
               shapes: { rect: 3, L: 1.2, cross: 0.9, octo: 1.2, island: 0.8 } } },
   { name: 'The Flooded Cellars', tint: ['cyan', 0.16], light: 'cyan',
     floors: [[2, { woodS: 1 }], [2, { woodSD: 1 }], [1, { floor: 6, weedsA: 2, weedsB: 2 }]], hall: { dirtA: 1, dirtC: 1, weedsA: 1, weedsB: 1 },
-    walls: { wall: 60, wallCracked: 12, wallGated: 10, wallArchGated: 8, wallScaffold: 10 },
+    walls: { wall: 54, wallCracked: 12, wallGated: 8, wallArchGated: 8, wallScaffold: 10, wallBarred: 5, wallInset: 4 },
     banners: ['bannerBlue', 'bannerBrown'], props: ['barrel', 'barrelLarge', 'keg', 'kegDeco', 'barrelStack', 'barrelDeco', 'crates', 'boxLarge'],
     rooms: { storeroom: 3, plain: 1, trap: 1.5, ruined: 1, library: 0.5, vault: 0.7, kitchen: 1.5, alchemy: 1 },
     layout: { style: 'rooms', count: 16, w: [3, 7], h: [3, 6], wind: 0.75, wide: 0.05, loops: 6, deadEnds: 4,
               shapes: { rect: 3, L: 2, octo: 0.6, cross: 0.4 } } },
   { name: 'The Barracks', tint: ['orange', 0.12], light: 'orange',
     floors: [[2, { woodL: 1 }], [1.5, { woodS: 1 }], [1.5, { floorLarge: 1 }]], hall: { floor: 3, floorBroken: 1, floorDecorated: 1 },
-    walls: { wall: 55, wallWindowOpen: 12, wallArched: 10, wallShelves: 10, wallPillar: 13 },
+    walls: { wall: 48, wallWindowOpen: 10, wallArched: 9, wallShelves: 8, wallPillar: 12, wallScaffold: 6, wallInsetShelvesB: 3, wallInset: 4 },
     banners: ['bannerRed', 'bannerGreen', 'bannerWhite'], props: ['table', 'trunk', 'trunkLarge', 'boxLarge', 'crates', 'keg', 'pillar'],
     rooms: { barracks: 2.5, feast: 2, sparring: 2.2, kitchen: 1.3, pillared: 1, library: 0.8, trap: 1, vault: 0.7, alchemy: 0.5 },
     layout: { style: 'spine', count: 12, w: [5, 10], h: [4, 7], wind: 0, wide: 0.3, loops: 3, deadEnds: 1,
               shapes: { rect: 4, island: 1, cross: 0.5, octo: 0.5 } } },
   { name: 'The Ossuary', tint: ['green', 0.14], light: 'green',
     floors: [[2, { dirtRocky: 3, dirtA: 1, dirtWeeds: 1 }], [1.5, { floorRocks: 2, floorLarge: 1 }], [1.5, { floor: 4, weedsA: 2, weedsB: 2, floorBroken: 2 }]], hall: { dirtA: 1, dirtB: 1, dirtD: 1, dirtWeeds: 1, dirtRocky: 1 },
-    walls: { wall: 45, wallBroken: 18, wallCracked: 17, wallScaffold: 10, wallGated: 10 },
+    walls: { wall: 40, wallBroken: 16, wallCracked: 15, wallScaffold: 9, wallGated: 8, wallInsetBroken: 5, wallInsetCandles: 5, wallBarred: 4 },
     banners: ['bannerWhite', 'bannerBrown'], props: ['rubble', 'pillar', 'column', 'trunk', 'box', 'tableBroken'],
     rooms: { ruined: 3, pillared: 1.5, trap: 2, library: 0.6, plain: 1, vault: 0.8, alchemy: 0.9 },
     layout: { style: 'caves', count: 11, w: [6, 11], h: [5, 9], wind: 0.5, wide: 0.45, loops: 4, deadEnds: 3,
@@ -3595,8 +3597,9 @@ const ROOM_FLOORS = {
   shrine: { floorDecorated: 2, floorLarge: 2 },
   kitchen: { floor: 5, floorBroken: 1 }, sparring: { woodL: 1 }, alchemy: { floor: 6, floorDecorated: 1 }, barracks: { woodS: 1 }, chapel: { floorLarge: 1 },
 };
-const ROOM_WALLS = { ruined: { wallBroken: 3, wallScaffold: 2, wallCracked: 2, wall: 2 }, library: { wallShelves: 3, wall: 2 }, vault: { wallArched: 2, wall: 2, wallGated: 1 }, shrine: { wallArched: 3, wallWindow: 1, wall: 2 },
-  kitchen: { wallShelves: 2, wall: 3, wallCracked: 1 }, alchemy: { wallShelves: 3, wallArched: 1, wall: 2 }, sparring: { wall: 3, wallPillar: 2, wallWindowOpen: 1 }, chapel: { wallArched: 3, wall: 2, wallWindow: 1 } };
+const ROOM_WALLS = { ruined: { wallBroken: 3, wallScaffold: 2, wallCracked: 2, wall: 2, wallInsetBroken: 1 }, library: { wallShelves: 2, wallInsetShelvesA: 2, wallInsetShelves: 1, wall: 2 }, vault: { wallArched: 2, wall: 2, wallGated: 1, wallBarred: 1 }, shrine: { wallArched: 3, wallWindow: 1, wall: 2, wallInsetCandles: 2 },
+  barracks: { wall: 4, wallScaffold: 2, wallInsetShelvesB: 1, wallInset: 1 }, storeroom: { wall: 4, wallScaffold: 1, wallInsetBroken: 1, wallInsetShelves: 1 }, feast: { wall: 3, wallArched: 1, wallInsetCandles: 1, wallScaffold: 1 },
+  kitchen: { wallShelves: 2, wall: 3, wallCracked: 1, wallInsetShelvesB: 1, wallInset: 1 }, alchemy: { wallShelves: 2, wallInsetShelvesA: 2, wallInsetShelvesB: 1, wallArched: 1, wall: 2 }, sparring: { wall: 3, wallPillar: 2, wallWindowOpen: 1 }, chapel: { wallArched: 3, wall: 2, wallWindow: 1, wallInsetCandles: 2 } };
 function pickW(w, r) {
   let sum = 0;
   for (const k in w) sum += w[k];
@@ -3673,6 +3676,15 @@ function driftDust(dt, t) {
 }
 
 function makeDecor(d) {
+  if (d.kind === 'doorway') {
+    // An arch over a room's entrance, stretched so its pillars sink into the walls either side.
+    if (!ART.ready || !ART.models.doorway) return new THREE.Group();
+    const g = prop('doorway', 0.25);
+    g.userData.model.scale.x = 0.25 * 1.5;
+    g.position.set(d.x + d.dx * 0.39, heightAt(d.x, d.y), d.y + d.dy * 0.39);
+    g.rotation.y = Math.atan2(d.dx, d.dy);
+    return g;
+  }
   if (WALL_MOUNT.has(d.kind) && ART.ready && ART.models[d.kind]) {
     const g = prop(d.kind, 0.25);
     g.position.set(d.x + d.dx * 0.375, 0, d.y + d.dy * 0.375);
@@ -3720,9 +3732,20 @@ function makeDecor(d) {
     else if (d.kind === 'pillar') add(g, G.cyl, M.step, 0, 0.5, 0, 0.18, 1, 0.18);
     else add(g, G.cyl, M.wood, 0, 0.28, 0, 0.26, 0.56, 0.26);
   }
-  g.position.set(d.x, heightAt(d.x, d.y), d.y);
+  g.position.set(d.x + (d.jx ?? 0), heightAt(d.x, d.y), d.y + (d.jy ?? 0));
   if (d.wall) { const push = WALL_PUSH[d.kind] ?? 0.15; g.position.x += d.wall[0] * push; g.position.z += d.wall[1] * push; }
   g.rotation.y = d.rot ?? ((d.x * 5 + d.y * 3) % 4) * Math.PI / 2;
+  if (d.s) g.scale.setScalar(d.s);
+  if (d.top && ART.ready && ART.models[d.top]) {
+    // Something set on top: a bottle on a crate, candles on a barrel.
+    g.updateMatrixWorld(true);
+    const top = new THREE.Box3().setFromObject(g.userData.model ?? g).max.y - g.position.y;
+    const t = prop(d.top, FLOOR_DECOR[d.top] ?? 0.4);
+    if (d.top === 'candles3' || d.top === 'candleLit') dressCandles(t, d.top, FLOOR_DECOR[d.top]);
+    t.position.set(((d.x * 7 + d.y) % 5 - 2) * 0.04, top / (d.s ?? 1), ((d.x + d.y * 3) % 5 - 2) * 0.04);
+    t.rotation.y = (d.x * 3 + d.y) % 6;
+    g.add(t);
+  }
   return g;
 }
 
@@ -3964,7 +3987,7 @@ function lichShroud() {
 }
 const sight = () => Math.max(3, 6 + (has('lantern') ? 2 : 0) - lichShroud() + heatSight + (P?.mix?.includes('strontium') ? 2 : 0));
 // Holding the blade in the flame starves the light (magnesium is the exception: it blazes).
-let heatSight = 0, heatingNow = false, heatDim = 0;
+let heatSight = 0, heatingNow = false, heatDim = 0, litGlow = 0;
 
 // ---------- height: platforms one level up, pits one level down, joined by stair tiles ----------
 const LH = 0.5;
@@ -4719,6 +4742,63 @@ function generate() {
     const tiles = [[0, 2], [1, 2], [-1, 2], [0, 3]].map(([dx, dy]) => [P.x + dx, P.y + dy]).filter(([x, y]) => free(x, y)).map(([x, y]) => idx(x, y));
     if (tiles.length) { for (const i of tiles) used.add(i); hazards.push({ kind: 'puddle', x: tiles[0] % W, y: (tiles[0] / W) | 0, tiles }); }
   }
+  // ---------- dressing: arches over entrances, small clutter off the grid, things set on top of things ----------
+  {
+    const hzTile = new Set();
+    for (const h of hazards) { if (h.tiles) h.tiles.forEach(i => hzTile.add(i)); else hzTile.add(idx(h.x, h.y)); }
+    const itemTile = new Set(items.map(it => idx(it.x, it.y)));
+    const decorTile = new Set(decor.filter(d => d.dx === undefined).map(d => idx(d.x, d.y)));
+    // Arches: a one-tile gap in a room's back or side wall. Not the near wall, which would hide the hero.
+    for (const r of rooms) {
+      if (r.spine || r === arenaRoom) continue;
+      const ring = [];
+      for (let x = r.x; x < r.x + r.w; x++) ring.push([x, r.y - 1, 0, 1, 1, 0]);
+      for (let y = r.y; y < r.y + r.h; y++) { ring.push([r.x - 1, y, 1, 0, 0, 1]); ring.push([r.x + r.w, y, -1, 0, 0, 1]); }
+      for (const [x, y, dx, dy, ax, ay] of ring) {
+        const i = idx(x, y);
+        if (!inb(x, y) || map[i] !== 1 || stairDir[i] || hmap[i] !== hmap[idx(x + dx, y + dy)]) continue;
+        if (!inb(x + ax, y + ay) || !inb(x - ax, y - ay) || map[idx(x + ax, y + ay)] !== 0 || map[idx(x - ax, y - ay)] !== 0) continue;
+        if (!r.cellSet.has(idx(x + dx, y + dy))) continue;
+        decor.push({ kind: 'doorway', x, y, dx, dy });
+      }
+    }
+    // Clutter: pebbles, candle stubs, books, plates, bottles, keys, coins, by room kind, mostly along the walls.
+    const CLUTTER = {
+      _: { rocksSmall: 5, candleMelted: 1.2, candleSingle: 0.8, rubbleHalf: 0.6 },
+      kitchen: { plateSmall: 3, plateSingle: 2, bottleSmallG: 2, rocksSmall: 1, candleMelted: 1 },
+      feast: { plateSmall: 3, bottleSmallG: 2, candleMelted: 1.5, coin: 1 },
+      library: { bookGrey: 3, bookBrown: 2, bookTan: 2, candleMelted: 2, candleSingle: 1 },
+      alchemy: { bottleSmallG: 3, bottleBrown: 1, candleMelted: 2, bookGrey: 1, rocksSmall: 1 },
+      barracks: { keySmall: 1, bottleSmallG: 1, candleMelted: 1.5, coin: 1, rocksSmall: 2 },
+      storeroom: { rocksSmall: 3, bottleSmallG: 1, coin: 1, rubbleHalf: 1 },
+      vault: { coin: 4, candleSingle: 2, candleMelted: 1 },
+      chapel: { candleSingle: 3, candleMelted: 3, rocksSmall: 1 },
+      sparring: { rocksSmall: 2, bottleSmallG: 1, keySmall: 0.5 },
+      ruined: { rocksSmall: 5, rubbleHalf: 2, candleMelted: 1 },
+    };
+    for (const r of rooms) {
+      if (r === arenaRoom) continue;
+      const pool = CLUTTER[r.type] ?? CLUTTER._, E = edges(r);
+      const n = Math.round(r.cells.length * (r.spine ? 0.04 : r.prefab ? 0.2 : 0.15));
+      for (let k = 0, tries = 0; k < n && tries < n * 6; tries++) {
+        const edge = random() < 0.75 && E.length;
+        const e = edge ? E[int(E.length)] : null;
+        const i = e ? idx(e.x, e.y) : r.cells[int(r.cells.length)];
+        const x = i % W, y = (i / W) | 0;
+        if (map[i] !== 1 || stairDir[i] || hzTile.has(i) || itemTile.has(i) || decorTile.has(i) || i === idx(stairs.x, stairs.y)) continue;
+        const kind = pickW(pool, random());
+        // pushed toward the wall it sits by, and slid along it
+        const along = (random() - 0.5) * 0.6, out = e ? 0.22 + random() * 0.14 : (random() - 0.5) * 0.5;
+        const jx = e ? e.ox * out + (e.oy ? along : 0) : out, jy = e ? e.oy * out + (e.ox ? along : 0) : (random() - 0.5) * 0.5;
+        decor.push({ kind, x, y, soft: true, jx: +jx.toFixed(2), jy: +jy.toFixed(2), rot: +(random() * 6.28).toFixed(2), s: +(1.15 + random() * 0.45).toFixed(2) });
+        decorTile.add(i);
+        k++;
+      }
+    }
+    // On top of crates, barrels and kegs: a bottle, candles, a plate.
+    const TOPPABLE = new Set(['crates', 'box', 'boxLarge', 'boxSmallDeco', 'barrel', 'barrelSmall', 'trunk', 'trunkLarge', 'crateDeco']);
+    for (const d of decor) if (TOPPABLE.has(d.kind) && !d.top && random() < 0.55) d.top = ['bottleSmallG', 'bottleBrown', 'candles3', 'plateSmall', 'candleMelted', 'bottleGreenC'][int(6)];
+  }
   if (arenaRoom) {
     const a = arenaRoom, gates = [];
     for (let y = a.y - 1; y <= a.y + a.h; y++) for (let x = a.x - 1; x <= a.x + a.w; x++) {
@@ -4788,6 +4868,80 @@ function layoutLevel() {
   playerMesh.position.set(P.x, 0, P.y);
   playerMesh.rotation.y = P.face;
   camFocus.copy(playerMesh.position);
+  buildShade();
+}
+
+// ---------- contact shadows: soft darkening where floors meet walls, ledges and furniture ----------
+// Painted once per level into a canvas per floor height, blurred, and laid just above the floor tiles.
+// A real-time occlusion pass would cost a second render every frame; this costs nothing after it is built.
+const SHADE_PX = 16;
+let shadeLayers = [], shadeBase = [];
+// A canvas the size of the map, opaque on the tiles that pass the test (for masking in one go).
+function tileMask(test) {
+  const c = document.createElement('canvas'); c.width = W * SHADE_PX; c.height = H * SHADE_PX;
+  const g = c.getContext('2d'); g.fillStyle = '#000';
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (test(idx(x, y))) g.fillRect(x * SHADE_PX, y * SHADE_PX, SHADE_PX, SHADE_PX);
+  return c;
+}
+function buildShade() {
+  for (const l of shadeLayers) { scene.remove(l.mesh); l.tex.dispose(); l.mesh.material.dispose(); }
+  shadeLayers = []; shadeBase = [];
+  if (!ART.ready) return;
+  const levels = [...new Set(Array.from({ length: W * H }, (_, i) => map[i] ? hmap[i] : null).filter(v => v !== null))];
+  const solidAt = (x, y, lv) => !inb(x, y) || map[idx(x, y)] === 0 || hmap[idx(x, y)] > lv;
+  for (const lv of levels) {
+    const raw = document.createElement('canvas'); raw.width = W * SHADE_PX; raw.height = H * SHADE_PX;
+    const g = raw.getContext('2d'), P2 = SHADE_PX;
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+      const i = idx(x, y);
+      if (!map[i] || hmap[i] !== lv) continue;
+      const px = x * P2, py = y * P2;
+      // wall bases and ledge feet: a band along each solid edge, stronger in inside corners
+      g.fillStyle = 'rgba(0,0,0,0.8)';
+      if (solidAt(x, y - 1, lv)) g.fillRect(px, py, P2, P2 * 0.34);
+      if (solidAt(x, y + 1, lv)) g.fillRect(px, py + P2 * 0.66, P2, P2 * 0.34);
+      if (solidAt(x - 1, y, lv)) g.fillRect(px, py, P2 * 0.34, P2);
+      if (solidAt(x + 1, y, lv)) g.fillRect(px + P2 * 0.66, py, P2 * 0.34, P2);
+      g.fillStyle = 'rgba(0,0,0,0.55)';
+      for (const [dx, dy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) if (solidAt(x + dx, y + dy, lv)) g.fillRect(px + (dx > 0 ? P2 * 0.7 : 0), py + (dy > 0 ? P2 * 0.7 : 0), P2 * 0.3, P2 * 0.3);
+    }
+    // under furniture: a soft blob, bigger for things that block
+    for (const d of decor) {
+      if (d.dx !== undefined || !map[idx(d.x, d.y)] || hmap[idx(d.x, d.y)] !== lv || d.kind === 'doorway') continue;
+      const r = (d.soft ? 0.22 : 0.42) * P2 * (d.s ?? 1);
+      const cx = (d.x + 0.5 + (d.jx ?? 0) + (d.wall ? d.wall[0] * (WALL_PUSH[d.kind] ?? 0.15) : 0)) * P2, cy = (d.y + 0.5 + (d.jy ?? 0) + (d.wall ? d.wall[1] * (WALL_PUSH[d.kind] ?? 0.15) : 0)) * P2;
+      const grd = g.createRadialGradient(cx, cy, r * 0.2, cx, cy, r * 1.4);
+      grd.addColorStop(0, `rgba(0,0,0,${d.soft ? 0.45 : 0.8})`); grd.addColorStop(1, 'rgba(0,0,0,0)');
+      g.fillStyle = grd; g.fillRect(cx - r * 1.5, cy - r * 1.5, r * 3, r * 3);
+    }
+    const soft = document.createElement('canvas'); soft.width = raw.width; soft.height = raw.height;
+    const sg = soft.getContext('2d');
+    sg.filter = `blur(${SHADE_PX * 0.32}px)`; sg.drawImage(raw, 0, 0); sg.filter = 'none';
+    // only over this level's own floor: the blur must not spill onto walls' tops or other levels
+    sg.globalCompositeOperation = 'destination-in';
+    sg.drawImage(tileMask(i => map[i] && hmap[i] === lv), 0, 0);
+    sg.globalCompositeOperation = 'source-over';
+    const out = document.createElement('canvas'); out.width = raw.width; out.height = raw.height;
+    const tex = new THREE.CanvasTexture(out); tex.colorSpace = THREE.SRGBColorSpace;
+    const mesh = new THREE.Mesh(new THREE.PlaneGeometry(W, H).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, opacity: DARK ? 1 : 0.8 }));
+    mesh.position.set(W / 2 - 0.5, lv * LH + 0.035, H / 2 - 0.5);
+    mesh.renderOrder = 1;
+    scene.add(mesh);
+    shadeLayers.push({ mesh, tex, out, soft, lv });
+  }
+  maskShade();
+}
+// Shadows show only where you have explored, like the floor itself.
+function maskShade() {
+  for (const l of shadeLayers) {
+    const g = l.out.getContext('2d');
+    g.clearRect(0, 0, l.out.width, l.out.height);
+    g.drawImage(l.soft, 0, 0);
+    g.globalCompositeOperation = 'destination-in';
+    g.drawImage(tileMask(i => explored[i]), 0, 0);
+    g.globalCompositeOperation = 'source-over';
+    l.tex.needsUpdate = true;
+  }
 }
 
 function applyTheme() {
@@ -4940,7 +5094,10 @@ function refreshFog() {
   for (const item of items) if (item.mesh) item.mesh.visible = !!explored[idx(item.x, item.y)];
   for (const s of sconces) s.mesh.visible = !!explored[idx(s.x, s.y)];
   stairsMesh.visible = !!explored[idx(stairs.x, stairs.y)];
+  const ex = explored.reduce((n, v) => n + v, 0);
+  if (ex !== shadeExplored) { shadeExplored = ex; maskShade(); }
 }
+let shadeExplored = -1;
 
 function refreshLights() {
   const fires = hazards.filter(h => h.kind === 'brazier' && h.lit && explored[idx(h.x, h.y)]).map(h => ({ x: h.x, y: h.y, dx: 0, dy: 0, b: true }));
@@ -7867,7 +8024,7 @@ function save() {
     hazards: hazards.filter(h => !h.gone).map(({ kind, x, y, tiles, lit }) => ({ kind, x, y, tiles, lit })), litReward,
     sconces: sconces.map(({ x, y, dx, dy, lit }) => ({ x, y, dx, dy, lit })), stairs,
     arena: arena && { x: arena.x, y: arena.y, w: arena.w, h: arena.h, gates: arena.gates, done: arena.done },
-    decor: decor.map(({ kind, x, y, dx, dy, rot, soft, wall }) => ({ kind, x, y, dx, dy, rot, soft, wall })),
+    decor: decor.map(({ kind, x, y, dx, dy, rot, soft, wall, jx, jy, s, top }) => ({ kind, x, y, dx, dy, rot, soft, wall, jx, jy, s, top })),
     items: items.filter(i => !(i.kind === 'gear' && i.taken)).map(({ kind, x, y, taken, gear, vault, uses, el, n }) => ({ kind, x, y, taken, gear, vault, uses, el, n })),
     enemies: enemies.filter(e => e.hp > 0).map(({ kind, x, y, hp, maxHp, dmg, stun, awake, bleed, minion, phase2, elite, ename, guard }) => ({ kind, x, y, hp, maxHp, dmg, stun, awake, bleed, minion, phase2, elite, ename, guard })),
     P: { x: P.x, y: P.y, hp: P.hp, maxHp: P.maxHp, baseHp: P.baseHp, potions: P.potions, cd: P.cd, relics: P.relics, phoenixUsed: P.phoenixUsed, face: P.face, curse: P.curse, gear: P.gear, heat: P.heat, mix: P.mix, blade: P.blade, salts: P.salts },
@@ -8386,6 +8543,13 @@ function draw(dt) {
   const flick = 0.88 + Math.sin(t * 9.1) * 0.06 + Math.sin(t * 23.7) * 0.04 + Math.sin(t * 3.3) * 0.03;
   torchLight.intensity = (ART.ready ? (DARK ? 26 : 16) : (DARK ? 42 : 26)) * flick + flareBoost;
   torchLight.distance = Math.max(6, 14 + (has('lantern') ? 3 : 0) - lichShroud() * 2.2) + flareBoost / 20;
+  {
+    // Every sconce you relight lifts the gloom a little; a lit floor is fully lit.
+    const lf = floorLit ? 1 : sconces?.length ? sconces.reduce((n, o) => n + (o.lit ? 1 : 0), 0) / sconces.length : 0;
+    litGlow = THREE.MathUtils.damp(litGlow, lf, 2, dt);
+    hemi.intensity = (_light ? 0.75 : 0.32) * (1 + litGlow * (DARK ? 1.15 : 0.3));
+    sun.intensity = (_light ? 0.7 : 0.12) * (1 + litGlow * (DARK ? 2.6 : 0.35));
+  }
   heatVisuals(dt, _v);
   heatHud();
   {
