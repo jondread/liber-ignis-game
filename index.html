@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Liber Ignis</title>
-<meta name="description" content="Liber Ignis: Ser Jon, the Last Lamplighter, relights the deep. Heat your blade in the torch, mix thirteen salts, and set off elemental reactions">
+<meta name="description" content="Liber Ignis: Ser Jon, the Last Lamplighter, relights the deep. Heat your blade in the torch, mix fifteen salts, and set off elemental reactions">
 <style>
   html, body { margin: 0; height: 100%; overflow: hidden; background: var(--background); color: var(--foreground); font-family: ui-monospace, "JetBrainsMono Nerd Font", monospace; }
   canvas { display: block; }
@@ -205,7 +205,7 @@
 <div id="title" class="screen show"><div>
   <h1>LIBER IGNIS</h1>
   <p class="dim" style="letter-spacing:3px">THE BOOK OF FIRE · SER JON, THE LAST LAMPLIGHTER</p>
-  <p>The order is gone and the deep has gone dark. Ser Jon, last of the Lamplighters, goes down with one torch: relight every sconce on each floor to unseal the stairs. A cold blade barely bites, so heat it in the flame, though every moment at the torch dims the dark around you. Burn thirteen salts, two at a time, and set them against each other.</p>
+  <p>The order is gone and the deep has gone dark. Ser Jon, last of the Lamplighters, goes down with one torch: relight every sconce on each floor to unseal the stairs. A cold blade barely bites, so heat it in the flame, though every moment at the torch dims the dark around you. Burn fifteen salts, two at a time, and set them against each other, and against the water.</p>
   <p><span class="key">WASD/Arrows</span> move · <span class="key">Space/Click</span> attack · <span class="key">Shift/R-Click</span> dodge roll · <span class="key">1 2 3</span> skills · <span class="key">F</span> potion · <span class="key">G</span> equip · <span class="key">E</span> descend</p>
   <p id="continue"></p>
   <p id="deepest" class="dim"></p>
@@ -231,9 +231,9 @@
     <tr><td class="key">Goal</td><td>Relight every wall sconce on the floor (stand by one and press E, or hold R). The last one starts a Vigil: survive the wave and the stairs unseal</td></tr>
     <tr><td class="key">WASD / Arrows</td><td>Move</td></tr>
     <tr><td class="key">R (hold)</td><td>Heat your weapon in the torch. You stand still and your light dims while you do. Heat cools over time and with every blow</td></tr>
-    <tr><td class="key">T / Y</td><td>Set the first and second salt burning in your torch (13 salts in 4 families). Each heating costs a pinch of each</td></tr>
+    <tr><td class="key">T / Y</td><td>Set the first and second salt burning in your torch (15 salts in 5 families: Flame, Alkali, Fume, Spark, Rime). Each heating costs a pinch of each</td></tr>
     <tr><td class="key">Heat</td><td>Cold blades deal about half damage, white-hot ones about 1.6×. From Hot upward, blows carry both salts' effects and mark the foe with the first</td></tr>
-    <tr><td class="key">Reactions</td><td>Strike a foe marked by a different salt (its health bar glows the mark's colour) to set off a reaction: 10 kinds, one for each pair of families. Fire imps, frost wraiths and slimes carry their element as a standing mark</td></tr>
+    <tr><td class="key">Reactions</td><td>Strike a foe marked by a different salt (its health bar glows the mark's colour) to set off a reaction: 20 kinds, one for each pair of families, and water. Foes standing in puddles are wet: alkali salts make them explode, plain fire just hisses out. Fire imps, frost wraiths and slimes carry their element as a standing mark</td></tr>
     <tr><td class="key">Space / L-Click</td><td>Attack with your equipped weapon (aims toward cursor on click)</td></tr>
     <tr><td class="key">Shift / R-Click</td><td>Dodge roll with brief invulnerability through red attacks</td></tr>
     <tr><td class="key">Combo</td><td>Every third swing in a chain is a heavy finisher. Swings are slow and committed: pick your moment</td></tr>
@@ -707,74 +707,94 @@ const EL_ORDER = Object.keys(ELEMENTS);
 const FX_NAME = { burn: 'burning', slow: 'chill', freeze: 'freeze', shock: 'shock', poison: 'poison', knock: 'knockback', stun: 'stun', drain: 'life drain' };
 
 // ---------- LIBER IGNIS: the salts of the torch ----------
-// Thirteen salts in four families, with real flame-test colours where chemistry gives one.
+// Fifteen salts in five families, with real flame-test colours and behaviour where chemistry gives one.
 // The torch burns a mix of up to two. The blade carries both salts' effects and marks foes with the first;
 // the torch burst takes its shape from the second and marks with it. A blow on a foe marked by a
 // different salt sets off a reaction decided by the two salts' families.
 const FAMILIES = {
-  ember: { name: 'Ember', color: 'orange', text: 'fire that clings and spreads' },
-  rime:  { name: 'Rime',  color: 'cyan',   text: 'cold that slows and breaks' },
-  storm: { name: 'Storm', color: 'yellow', text: 'light, charge and blast' },
-  bane:  { name: 'Bane',  color: 'green',  text: 'rot, venom and blood' },
+  flame:  { name: 'Flame',  color: 'orange',  text: 'fire that clings and lights the dark' },
+  alkali: { name: 'Alkali', color: 'yellow',  text: 'soft metals that explode in water' },
+  fume:   { name: 'Fume',   color: 'green',   text: 'toxic smoke, venom and rot' },
+  spark:  { name: 'Spark',  color: 'accent',  text: 'hard metals that shower sparks and cut' },
+  rime:   { name: 'Rime',   color: 'cyan',    text: 'cold that slows and breaks' },
+  water:  { name: 'Water',  color: 'blue',    text: 'puddles and wet foes' },
 };
 const FAM_ORDER = Object.keys(FAMILIES);
 const SALT = {
-  pitch:       { name: 'Pitch',       fam: 'ember', flame: '#ff8a2a', color: 'orange',     vis: 'fire',      fx: 'burn',     rare: 0, adj: 'Tarred',     form: 'flare',  short: 'scorch',    text: 'Plain burning pitch. It never runs out. Hot blows can set foes alight.' },
-  strontium:   { name: 'Strontium',   fam: 'ember', flame: '#ff2448', color: 'red',        vis: 'fire',      fx: 'deepburn', rare: 1, adj: 'Crimson',    form: 'bolt',   short: 'deep burn', text: 'Burns crimson, like a road flare. Hot blows set deep fires that burn twice as hard and long.' },
-  phosphor:    { name: 'Phosphor',    fam: 'ember', flame: '#e6ff8a', color: 'yellow',     vis: 'fire',      fx: 'brand',    rare: 2, adj: 'Ghostlit',   form: 'rain',   short: 'brand',     text: 'Glows in the dark and sticks. Branded foes are easier to crit (+25%) and burst into flame when they die.' },
-  nitre:       { name: 'Nitre',       fam: 'rime',  flame: '#a8ecff', color: 'cyan',       vis: 'frost',     fx: 'chill',    rare: 0, adj: 'Frosted',    form: 'lance',  short: 'chill',     text: 'Saltpetre that drinks the heat. Hot blows chill, and the third chill freezes solid.' },
-  borax:       { name: 'Borax',       fam: 'rime',  flame: '#7dff8a', color: 'green',      vis: 'frost',     fx: 'brittle',  rare: 1, adj: 'Brittle',    form: 'spikes', short: 'brittle',   text: 'Burns a cold green. Hot blows make foes brittle: finishers and lunges deal double.' },
-  quicksilver: { name: 'Quicksilver', fam: 'rime',  flame: '#d8e0f0', color: 'muted',      vis: 'wind',      fx: 'weight',   rare: 2, adj: 'Leaden',     form: 'vortex', short: 'weigh down', text: 'Heavy liquid metal. Hot blows weigh foes down: slowed, shoved, and stunned if they hit a wall.' },
-  magnesium:   { name: 'Magnesium',   fam: 'storm', flame: '#f4f8ff', color: 'foreground', vis: 'lightning', fx: 'dazzle',   rare: 1, adj: 'Blinding',   form: 'nova',   short: 'dazzle',    text: 'Blinding white. Hot blows dazzle and stun. Heating with it brightens your light instead of dimming it.' },
-  lithium:     { name: 'Lithium',     fam: 'storm', flame: '#ff4fa8', color: 'magenta',    vis: 'lightning', fx: 'shock',    rare: 2, adj: 'Galvanic',   form: 'chain',  short: 'arc',       text: 'Carmine flame full of charge. Hot blows arc lightning to another foe.' },
-  sodium:      { name: 'Sodium',      fam: 'storm', flame: '#ffd21a', color: 'yellow',     vis: 'fire',      fx: 'burst',    rare: 0, adj: 'Sputtering', form: 'bomb',   short: 'burst',     text: 'Spits and pops. Hot blows burst, splashing half damage onto foes nearby.' },
-  copper:      { name: 'Copper',      fam: 'bane',  flame: '#22e0a6', color: 'green',      vis: 'poison',    fx: 'corrode',  rare: 0, adj: 'Verdigris',  form: 'cloud',  short: 'corrode',   text: 'Blue-green flame. Hot blows corrode: each stack (max 3) makes the foe take 15% more damage.' },
-  brimstone:   { name: 'Brimstone',   fam: 'bane',  flame: '#4f7dff', color: 'blue',       vis: 'poison',    fx: 'poison',   rare: 0, adj: 'Sulphurous', form: 'cone',   short: 'poison',    text: 'Sulphur burns a low blue and chokes. Hot blows poison, stacking up to six.' },
-  iron:        { name: 'Iron',        fam: 'bane',  flame: '#ffb347', color: 'orange',     vis: 'earth',     fx: 'bleed',    rare: 0, adj: 'Sparking',   form: 'orbit',  short: 'bleed',     text: 'Iron filings throw gold sparks. Hot blows open wounds that bleed.' },
-  potassium:   { name: 'Potassium',   fam: 'bane',  flame: '#c79bff', color: 'magenta',    vis: 'shadow',    fx: 'drain',    rare: 1, adj: 'Lilac',      form: 'dash',   short: 'drain',     text: 'Potash from old ash, burning pale lilac. Hot blows drain life back to you.' },
+  pitch:       { name: 'Pitch',       fam: 'flame',  flame: '#ff8a2a', color: 'orange',     vis: 'fire',      fx: 'burn',     rare: 0, adj: 'Tarred',     form: 'flare',    short: 'scorch',     text: 'Plain burning pitch. It never runs out. Hot blows can set foes alight. Water puts it out.' },
+  strontium:   { name: 'Strontium',   fam: 'flame',  flame: '#ff3b1f', color: 'red',        vis: 'fire',      fx: 'beacon',   rare: 1, adj: 'Scarlet',    form: 'bolt',     short: 'beacon',     text: 'The red of road flares. In the torch it lights 2 tiles farther. Hot blows light foes up: easier to crit (+25%) and seen through the dark.' },
+  phosphor:    { name: 'Phosphor',    fam: 'flame',  flame: '#fffbe0', color: 'yellow',     vis: 'fire',      fx: 'wp',       rare: 2, adj: 'Ghostlit',   form: 'rain',     short: 'clinging fire', text: 'White phosphorus. Hot blows stick a fire that water cannot put out and that reignites, and throw thick smoke that blinds archers.' },
+  sodium:      { name: 'Sodium',      fam: 'alkali', flame: '#ffb31a', color: 'yellow',     vis: 'fire',      fx: 'coat',     rare: 0, adj: 'Sputtering', form: 'bomb',     short: 'sputter',    text: 'Soft metal that hisses and skitters. Hot blows splash a little; strike a wet foe and it explodes.' },
+  potassium:   { name: 'Potassium',   fam: 'alkali', flame: '#c79bff', color: 'magenta',    vis: 'shadow',    fx: 'kick',     rare: 1, adj: 'Lilac',      form: 'dash',     short: 'sparks',     text: 'Burns pale lilac with violent sparks. Hot blows shove foes back; in water it detonates harder than sodium.' },
+  lithium:     { name: 'Lithium',     fam: 'alkali', flame: '#e0105a', color: 'red',        vis: 'fire',      fx: 'thermal',  rare: 2, adj: 'Carmine',    form: 'cone',     short: 'searing',    text: 'Deep carmine and fiercely hot. Hot blows sear: a burn twice as hard and long. Wet foes fizz and blow.' },
+  magnesium:   { name: 'Magnesium',   fam: 'alkali', flame: '#f4f8ff', color: 'foreground', vis: 'lightning', fx: 'dazzle',   rare: 1, adj: 'Blinding',   form: 'nova',     short: 'dazzle',     text: 'Blinding white, and water feeds it instead of killing it. Hot blows dazzle and stun. Heating with it brightens your light.' },
+  brimstone:   { name: 'Brimstone',   fam: 'fume',   flame: '#3f6dff', color: 'blue',       vis: 'poison',    fx: 'sulfur',   rare: 0, adj: 'Sulphurous', form: 'cloud',    short: 'poison, pools', text: 'Sulphur burns a low blue and chokes. Hot blows poison (stacking to six) and drip burning sulphur pools.' },
+  copper:      { name: 'Copper',      fam: 'fume',   flame: '#22e0a6', color: 'green',      vis: 'poison',    fx: 'corrode',  rare: 0, adj: 'Verdigris',  form: 'chain',    short: 'fume sickness', text: 'Emerald flame and poisonous fumes. Hot blows sicken: each stack (max 3) makes the foe take 15% more damage.' },
+  barium:      { name: 'Barium',      fam: 'fume',   flame: '#c8ff8a', color: 'green',      vis: 'poison',    fx: 'toxfire',  rare: 1, adj: 'Apple-green', form: 'orbit',   short: 'poisoned flame', text: 'Pale apple-green, and toxic. Hot blows burn and poison at once.' },
+  iron:        { name: 'Iron',        fam: 'spark',  flame: '#ffb347', color: 'orange',     vis: 'earth',     fx: 'sparks',   rare: 0, adj: 'Sparking',   form: 'shrapnel', short: 'bleed, sparks', text: 'Iron filings shower gold sparks. Hot blows open bleeding wounds and set off kegs and braziers nearby.' },
+  titanium:    { name: 'Titanium',    fam: 'spark',  flame: '#dff3ff', color: 'cyan',       vis: 'lightning', fx: 'pierce',   rare: 2, adj: 'Silver',     form: 'lance',    short: 'pierce',     text: 'Silver-white sparks that will not be smothered. Hot blows cut through shields and resistances, and its fire ignores water.' },
+  nitre:       { name: 'Nitre',       fam: 'rime',   flame: '#a8ecff', color: 'cyan',       vis: 'frost',     fx: 'chill',    rare: 0, adj: 'Saltpetre',  form: 'spikes',   short: 'chill',      text: 'Saltpetre that drinks the heat. Hot blows chill, and the third chill freezes solid.' },
+  borax:       { name: 'Borax',       fam: 'rime',   flame: '#7dff8a', color: 'green',      vis: 'frost',     fx: 'brittle',  rare: 1, adj: 'Brittle',    form: 'glacier',  short: 'brittle',    text: 'Burns a cold green. Hot blows make foes brittle: finishers and lunges deal double.' },
+  quicksilver: { name: 'Quicksilver', fam: 'rime',   flame: '#b9c2d6', color: 'muted',      vis: 'wind',      fx: 'weight',   rare: 2, adj: 'Leaden',     form: 'vortex',   short: 'weigh down', text: 'Heavy liquid metal. Hot blows weigh foes down: slowed, shoved, and stunned if they hit a wall.' },
 };
+// Water is not a salt, but a wet foe (in a puddle, or soaked by steam) reacts like one.
+const WATER = { name: 'Water', fam: 'water', flame: '#4fb3ff', color: 'blue', vis: 'frost' };
+const MARK = k => SALT[k] ?? WATER;
 const SALT_KEYS = Object.keys(SALT);
 const SALTS = SALT_KEYS.filter(k => k !== 'pitch');
+const RARE_SALTS = SALTS.filter(k => SALT[k].rare === 2);
 const RARE_NAMES = ['common', 'uncommon', 'rare'];
 // What the torch burst looks like: each salt has a form; the burst takes the second salt's form.
 const FORMS = {
-  flare:  { noun: 'Flare',     shape: 'nova',  dmg: 3,   radius: 4.2, stun: true },
-  bolt:   { noun: 'Comet',     shape: 'bolt',  dmg: 12,  radius: 1.8, speed: 11.5 },
-  rain:   { noun: 'Rain',      shape: 'rain',  dmg: 5.5, radius: 1.2, n: 7, spread: 2.3 },
-  lance:  { noun: 'Lance',     shape: 'lance', dmg: 9,   len: 7, width: 0.8 },
-  spikes: { noun: 'Spires',    shape: 'lance', dmg: 11,  len: 5.8, width: 1.45 },
-  vortex: { noun: 'Maelstrom', shape: 'zone',  dmg: 2.4, radius: 2.6, dur: 3.5, pull: 3.4 },
-  nova:   { noun: 'Nova',      shape: 'nova',  dmg: 8,   radius: 2.9 },
-  chain:  { noun: 'Arc',       shape: 'chain', dmg: 8,   jumps: 6, range: 6.5, hop: 3.8 },
-  bomb:   { noun: 'Bomb',      shape: 'rain',  dmg: 16,  radius: 2.3, n: 1, spread: 0, delay: 0.7 },
-  cloud:  { noun: 'Miasma',    shape: 'zone',  dmg: 1.8, radius: 2.4, dur: 5 },
-  cone:   { noun: 'Breath',    shape: 'cone',  dmg: 2.4, range: 3.8, arc: 0.95, dur: 1.6 },
-  orbit:  { noun: 'Halo',      shape: 'orbit', dmg: 3.5, n: 3, radius: 1.4, dur: 6 },
-  dash:   { noun: 'Step',      shape: 'dash',  dmg: 8,   dist: 4.8 },
+  flare:    { noun: 'Flare',     shape: 'nova',  dmg: 3,   radius: 4.2, stun: true },
+  bolt:     { noun: 'Comet',     shape: 'bolt',  dmg: 12,  radius: 1.8, speed: 11.5 },
+  rain:     { noun: 'Rain',      shape: 'rain',  dmg: 5.5, radius: 1.2, n: 7, spread: 2.3 },
+  lance:    { noun: 'Lance',     shape: 'lance', dmg: 10,  len: 7, width: 0.8 },
+  spikes:   { noun: 'Spires',    shape: 'lance', dmg: 11,  len: 5.8, width: 1.45 },
+  glacier:  { noun: 'Glacier',  shape: 'zone', dmg: 2.2, radius: 2.6, dur: 4 },
+  vortex:   { noun: 'Maelstrom', shape: 'zone',  dmg: 2.4, radius: 2.6, dur: 3.5, pull: 3.4 },
+  nova:     { noun: 'Nova',      shape: 'nova',  dmg: 8,   radius: 2.9 },
+  chain:    { noun: 'Arc',       shape: 'chain', dmg: 8,   jumps: 6, range: 6.5, hop: 3.8 },
+  bomb:     { noun: 'Bomb',      shape: 'rain',  dmg: 16,  radius: 2.3, n: 1, spread: 0, delay: 0.7 },
+  cloud:    { noun: 'Miasma',    shape: 'zone',  dmg: 1.8, radius: 2.4, dur: 5 },
+  cone:     { noun: 'Breath',    shape: 'cone',  dmg: 2.6, range: 3.8, arc: 0.95, dur: 1.6 },
+  shrapnel: { noun: 'Shrapnel',  shape: 'cone',  dmg: 6,   range: 3.4, arc: 1.15, dur: 0.45 },
+  orbit:    { noun: 'Halo',      shape: 'orbit', dmg: 3.5, n: 3, radius: 1.4, dur: 6 },
+  dash:     { noun: 'Step',      shape: 'dash',  dmg: 8,   dist: 4.8 },
 };
 const burstName = (a, b) => `${SALT[a].adj} ${FORMS[SALT[b ?? a].form].noun}`;
 // Reactions, by the families of the mark already on a foe and the salt that strikes it.
 const REACTIONS = {
-  'ember+ember': { name: 'Wildfire',      color: 'orange',     text: 'The fire leaps: every foe nearby catches, and the target takes a burst of flame.' },
-  'rime+rime':   { name: 'Deep Freeze',   color: 'cyan',       text: 'Frozen solid for a long moment, and cracked for heavy damage.' },
-  'storm+storm': { name: 'Overload',      color: 'yellow',     text: 'A thunderclap: heavy damage and a stun to everything close.' },
-  'bane+bane':   { name: 'Blight',        color: 'green',      text: 'Every affliction on the target doubles and spreads to its neighbours.' },
-  'ember+rime':  { name: 'Steam',         color: 'foreground', text: 'A scalding cloud bursts out, burning and blinding everything around.' },
-  'ember+storm': { name: 'Flashfire',     color: 'yellow',     text: 'An explosion that sets foes alight and hurls them back.' },
-  'ember+bane':  { name: 'Caustic Blaze', color: 'orange',     text: 'The poison ignites: every poison stack detonates at once, and the foe burns and corrodes.' },
-  'rime+storm':  { name: 'Shatter',       color: 'cyan',       text: 'One crushing blow for triple damage, and a stun.' },
-  'rime+bane':   { name: 'Rime Rot',      color: 'cyan',       text: 'Slowed to a crawl while rot takes hold: full corrosion and heavy poison.' },
-  'storm+bane':  { name: 'Galvanize',     color: 'magenta',    text: 'Lightning leaps through up to four foes, carrying corrosion and poison with it.' },
+  'flame+flame':   { name: 'Wildfire',       color: 'orange',     text: 'The fire leaps: every foe nearby catches, and the target takes a burst of flame.' },
+  'flame+alkali':  { name: 'Flashfire',      color: 'yellow',     text: 'An explosion that sets foes alight and hurls them back.' },
+  'flame+fume':    { name: 'Caustic Blaze',  color: 'orange',     text: 'The poison ignites: every poison stack detonates at once, and the foe burns and sickens.' },
+  'flame+spark':   { name: 'Thermite',       color: 'yellow',     text: 'Molten metal: a huge searing blow that ignores resistances.' },
+  'flame+rime':    { name: 'Steam',          color: 'foreground', text: 'A scalding cloud bursts out, burning, blinding and soaking everything around.' },
+  'flame+water':   { name: 'Hiss',           color: 'muted',      text: 'Water douses the fire: a puff of steam, and burns go out (but not phosphorus).' },
+  'alkali+alkali': { name: 'Runaway',        color: 'yellow',     text: 'The metal sets off its neighbours: every coated foe nearby explodes in turn.' },
+  'alkali+fume':   { name: 'Toxic Plume',    color: 'green',      text: 'A blast that throws poison over everything close and leaves a toxic pool.' },
+  'alkali+spark':  { name: 'Overload',       color: 'yellow',     text: 'A thunderclap: heavy damage and a stun to everything close.' },
+  'alkali+rime':   { name: 'Shatterblast',   color: 'cyan',       text: 'The ice bursts outward: shards cut and slow every foe nearby.' },
+  'alkali+water':  { name: 'Detonation',     color: 'red',        text: 'Alkali meets water and explodes: a huge blast that hurls foes away (stand clear of the puddle).' },
+  'fume+fume':     { name: 'Blight',         color: 'green',      text: 'Every affliction on the target doubles and spreads to its neighbours.' },
+  'fume+spark':    { name: 'Galvanize',      color: 'magenta',    text: 'Lightning leaps through up to four foes, carrying sickness and poison with it.' },
+  'fume+rime':     { name: 'Rime Rot',       color: 'cyan',       text: 'Slowed to a crawl while rot takes hold: full sickness and heavy poison.' },
+  'fume+water':    { name: 'Acid Bath',      color: 'green',      text: 'The fumes dissolve into acid: full sickness, heavy poison, and the puddle turns toxic.' },
+  'spark+spark':   { name: 'Shrapnel Storm', color: 'orange',     text: 'Red-hot fragments spray everywhere: every foe nearby is cut and bleeds.' },
+  'spark+rime':    { name: 'Shatter',        color: 'cyan',       text: 'One crushing blow for triple damage, and a stun.' },
+  'spark+water':   { name: 'Quench',         color: 'cyan',       text: 'Hot metal hits water: a burst of steam and shrapnel that cuts and staggers.' },
+  'rime+rime':     { name: 'Deep Freeze',    color: 'cyan',       text: 'Frozen solid for a long moment, and cracked for heavy damage.' },
+  'rime+water':    { name: 'Flash Freeze',   color: 'cyan',       text: 'The water freezes solid around the foe, trapping everything standing in it.' },
 };
 const reactKey = (a, b) => FAM_ORDER.indexOf(a) <= FAM_ORDER.indexOf(b) ? `${a}+${b}` : `${b}+${a}`;
 // Elemental foes carry their element as a standing mark.
 const INNATE = { fire: 'pitch', frost: 'nitre', poison: 'brimstone' };
 // Breaking down gear gives salts, by what it is made of. Indexed by material tier.
 const SALVAGE = {
-  metal: [['iron'], ['copper'], ['iron'], ['iron', 'borax'], ['iron', 'quicksilver'], ['iron', 'strontium'], ['iron', 'phosphor', 'lithium']],
+  metal: [['iron'], ['copper'], ['iron'], ['iron', 'titanium'], ['iron', 'quicksilver'], ['iron', 'strontium'], ['titanium', 'phosphor', 'lithium']],
   wood:  [['potassium'], ['potassium'], ['potassium', 'sodium'], ['potassium', 'brimstone'], ['potassium', 'nitre'], ['potassium', 'phosphor'], ['potassium', 'quicksilver']],
-  armor: [['brimstone'], ['brimstone', 'sodium'], ['iron'], ['iron', 'nitre'], ['copper'], ['iron', 'borax'], ['iron', 'magnesium']],
-  jewel: [['copper'], ['copper', 'sodium'], ['quicksilver'], ['sodium', 'strontium'], ['magnesium'], ['lithium', 'magnesium'], ['phosphor', 'lithium']],
+  armor: [['brimstone'], ['brimstone', 'sodium'], ['iron'], ['iron', 'nitre'], ['copper'], ['iron', 'barium'], ['titanium', 'magnesium']],
+  jewel: [['copper'], ['copper', 'sodium'], ['quicksilver'], ['barium', 'strontium'], ['magnesium', 'borax'], ['lithium', 'magnesium'], ['phosphor', 'titanium']],
 };
 function salvageYield(g) {
   const tbl = g.slot === 'weapon' ? (WEAPONS[g.base]?.wood ? SALVAGE.wood : SALVAGE.metal) : isJewel(g) ? SALVAGE.jewel : SALVAGE.armor;
@@ -1387,6 +1407,7 @@ function sheetAct(el) {
   else return;
   sound(520, 0.06, 'triangle', 780, 0.04);
   msg(`The torch burns ${mixName()}. Burst: ${burstName(P.mix[0], P.mix[1])}.`);
+  computeVisible(); refreshFog();
   updateHud(); gearList(); save();
 }
 
@@ -1639,6 +1660,7 @@ function emit(x, y, z, vx, vy, vz, color, life = 0.6, grav = 0, size = 0.11, cur
   col[p * 3] = c.r; col[p * 3 + 1] = c.g; col[p * 3 + 2] = c.b;
 }
 function clearSpells() {
+  clearGround();
   for (const s of spells) for (const m of s.meshes ?? []) scene.remove(m);
   for (const f of spellFxMeshes) scene.remove(f.mesh);
   spells = []; spellFxMeshes = [];
@@ -2276,7 +2298,8 @@ function strike(e, mult = 1, extra = 0, dx = 0, dy = 0, opts = {}) {
   const boss = KINDS[e.kind].boss;
   if (boss && !arena?.locked) { popup(e.x, e.y, 'warded', 'cyan', 3.2); return; }
   if (boss && e.breakT > 0) mult *= 1.5;
-  if (e.elite === 'ironclad' && e.hp > 0 && !(e.stun > 0) && !opts.heavy && !opts.forceCrit && opts.tag !== 'LUNGE') {
+  const tiHot = heatTier(P.heat) >= 2 && P.blade.includes('titanium');
+  if (e.elite === 'ironclad' && e.hp > 0 && !(e.stun > 0) && !opts.heavy && !opts.forceCrit && opts.tag !== 'LUNGE' && !tiHot) {
     const from = Math.atan2(P.x - e.x, P.y - e.y);
     if (Math.abs(angleDiff(e.guardFace ?? from, from)) < 1.25) {
       e.awake = true;
@@ -2294,7 +2317,7 @@ function strike(e, mult = 1, extra = 0, dx = 0, dy = 0, opts = {}) {
   if (opts.tag && e.hp > 0) popup(e.x, e.y, opts.tag, 'cyan', 2.05);
   for (let h = 0; h < swings && e.hp > 0; h++) {
     const res = RESIST[e.kind];
-    let d = (S.min + int(S.max - S.min + 1) + S.flat + extra) * res[S.type];
+    let d = (S.min + int(S.max - S.min + 1) + S.flat + extra) * (tiHot ? Math.max(1, res[S.type]) : res[S.type]);
     if (S.blunt) d += S.blunt * res.blunt;
     if (S.fury && P.hp < P.maxHp / 2) d *= 1 + S.fury;
     if (S.vsFull && e.hp === e.maxHp) d *= 1 + S.vsFull;
@@ -2307,7 +2330,7 @@ function strike(e, mult = 1, extra = 0, dx = 0, dy = 0, opts = {}) {
     if (clock < (e.corrodeUntil ?? 0)) d *= 1 + 0.15 * (e.corrode ?? 0);
     if (opts.heavy && e.brittle > clock) { d *= 2; popup(e.x, e.y, 'CRACKED', 'green', 2.3); }
     if (heightAt(P.x, P.y) > heightAt(e.x, e.y) + 0.3) d *= 1.2;   // high ground
-    const crit = opts.forceCrit || random() < S.crit + (e.brand > clock ? 0.25 : 0);
+    const crit = opts.forceCrit || random() < S.crit + (e.beacon > clock ? 0.25 : 0);
     if (crit) d *= S.critMult;
     if (h === 1) popup(P.x, P.y, 'double strike', 'accent', 2);
     const tier = heatTier(hv);
@@ -3809,7 +3832,7 @@ function lichShroud() {
   const b = enemies?.find(e => e.kind === 'lich' && e.hp > 0);
   return b && !(b.breakT > 0) ? (b.phase2 ? 3 : 2) : 0;
 }
-const sight = () => Math.max(3, 6 + (has('lantern') ? 2 : 0) - lichShroud() + heatSight);
+const sight = () => Math.max(3, 6 + (has('lantern') ? 2 : 0) - lichShroud() + heatSight + (P?.mix?.includes('strontium') ? 2 : 0));
 // Holding the blade in the flame starves the light (magnesium is the exception: it blazes).
 let heatSight = 0, heatingNow = false, heatDim = 0;
 
@@ -4819,8 +4842,8 @@ function shrineOffers(uses = 0) {
   const cReforge = 26 + floorNo * 6 + uses * 10;
   const most = SALTS.filter(k => (P.salts[k] ?? 0) >= 4).sort((a, b) => P.salts[b] - P.salts[a])[0];
   const rareCard = most
-    ? { act: 'transmute', el: most, cost: Math.round(cRare * 0.5), color: 'magenta', title: `Transmute · ${Math.round(cRare * 0.5)}g`, text: `Turn 4 ${SALT[most].name} into 2 of a rare salt`, pv: 'Lithium, Phosphor or Quicksilver' }
-    : { act: 'rare', cost: cRare, color: 'magenta', title: `Rare Salt · ${cRare}g`, text: 'Receive 2 of a rare salt', pv: 'Lithium, Phosphor or Quicksilver' };
+    ? { act: 'transmute', el: most, cost: Math.round(cRare * 0.5), color: 'magenta', title: `Transmute · ${Math.round(cRare * 0.5)}g`, text: `Turn 4 ${SALT[most].name} into 2 of a rare salt`, pv: 'Lithium, Phosphor, Titanium or Quicksilver' }
+    : { act: 'rare', cost: cRare, color: 'magenta', title: `Rare Salt · ${cRare}g`, text: 'Receive 2 of a rare salt', pv: 'Lithium, Phosphor, Titanium or Quicksilver' };
   const refSlot = ['weapon', ...SLOTS, ...JEWELRY].find(k => P.gear[k] && !P.gear[k].unique) ?? 'weapon';
   const refGear = P.gear[refSlot];
   const refName = refSlot === 'weapon' ? (refGear?.base ?? 'Weapon') : refSlot;
@@ -4868,7 +4891,7 @@ function buyShrine(i) {
   }
   if (card.act === 'transmute' || card.act === 'rare') {
     if (card.act === 'transmute') P.salts[card.el] -= 4;
-    const k = ['lithium', 'phosphor', 'quicksilver'][int(3)];
+    const k = RARE_SALTS[int(RARE_SALTS.length)];
     grantSalt(k, 2, card.act === 'transmute' ? `The ${SALT[card.el].name.toLowerCase()} boils away, leaving` : 'The shrine yields');
   } else if (card.act === 'reforge') {
     const old = P.gear[card.slot];
@@ -5033,8 +5056,8 @@ function attackEnemy(e, dmg, color = 'yellow', crit = false) {
   if (e.hp <= 0) {
     kills++;
     e.windup = null; e.aim = null;
-    if (e.brand > clock) {
-      // Phosphor brand: the foe goes up in flames and lights its neighbours.
+    if (e.wpUntil > clock) {
+      // Phosphorus clings: the foe goes up in flames and lights its neighbours.
       elemBurst('fire', e.x, e.y, 1.1); lightFlash(e.x, e.y, 'yellow', 45, 0.3);
       for (const o of enemies) if (o !== e && o.hp > 0 && Math.hypot(o.x - e.x, o.y - e.y) < 2.2) applyFx(o, ['burn'], e.x, e.y);
     }
@@ -5376,21 +5399,29 @@ function cycleMix(slot) {
   else msg(`Second salt cleared. Burst: ${burstName(P.mix[0])}.`);
   if (have.length === 1) msg('Only pitch in the torch. Break down gear (X) and open chests for salts.');
   sound(520 + slot * 140, 0.06, 'triangle', 780, 0.04);
+  computeVisible(); refreshFog();
   updateHud();
 }
 
 // ---------- marks and reactions ----------
+// A foe standing in water (not ice), or soaked by steam, counts as wet.
+const isWet = e => clock < (e.wetUntil ?? 0) || (() => { const h = onPuddle(e); return !!h && h.state !== 'ice'; })();
+const wetMark = e => isWet(e) && clock > (e.wetCd ?? 0);
 const markOf = e => {
-  if (e.mark && clock < e.mark.until) return { el: e.mark.el, innate: false };
+  if (e.mark && clock < e.mark.until) return { el: e.mark.el, kind: 'salt' };
   const inn = INNATE[KINDS[e.kind].elem];
-  return inn && clock > (e.innateCd ?? 0) ? { el: inn, innate: true } : null;
+  if (inn && clock > (e.innateCd ?? 0)) return { el: inn, kind: 'innate' };
+  return wetMark(e) ? { el: 'water', kind: 'water' } : null;
 };
-// A salt lands on a foe: if a different salt marks it, they react; otherwise the salt leaves its mark.
+// A salt lands on a foe: if a different salt (or water) marks it, they react; otherwise the salt leaves its mark.
+// Alkali always goes for the water first.
 function tryReact(e, el, power) {
   if (e.hp <= 0 || !SALT[el]) return false;
-  const m = markOf(e);
+  let m = SALT[el].fam === 'alkali' && wetMark(e) ? { el: 'water', kind: 'water' } : markOf(e);
   if (m && m.el !== el) {
-    if (m.innate) e.innateCd = clock + 3; else e.mark = null;
+    if (m.kind === 'innate') e.innateCd = clock + 3;
+    else if (m.kind === 'water') { e.wetCd = clock + 1.5; e.wetUntil = 0; }
+    else e.mark = null;
     react(e, m.el, el, power);
     return true;
   }
@@ -5398,79 +5429,188 @@ function tryReact(e, el, power) {
   return false;
 }
 
+// Ground effects: burning sulphur and toxic pools, and phosphorus smoke that hides you from foes.
+let pools = [], smokes = [];
+function addPool(x, y, kind, r = 1.1, dur = 4.5) {
+  if (!isFloor(Math.round(x), Math.round(y)) || pools.length > 12) return;
+  const col = kind === 'sulfur' ? SALT.brimstone.flame : SALT.copper.flame;
+  const disc = new THREE.Mesh(spellGeo('disc'), spellMat(col, 0.38, 'disc'));
+  disc.scale.setScalar(r); disc.position.set(x, heightAt(x, y) + 0.04, y);
+  scene.add(disc);
+  pools.push({ x, y, r, kind, until: clock + dur, tick: 0, mesh: disc });
+}
+function addSmoke(x, y, r = 1.7, dur = 5) { if (smokes.length < 6) smokes.push({ x, y, r, until: clock + dur }); }
+const inSmoke = (x, y) => smokes.some(c => Math.hypot(c.x - x, c.y - y) < c.r);
+function smokeBlocks(x0, y0, x1, y1) {
+  for (const c of smokes) {
+    const dx = x1 - x0, dy = y1 - y0, L = dx * dx + dy * dy || 1, t = Math.max(0, Math.min(1, ((c.x - x0) * dx + (c.y - y0) * dy) / L));
+    if (Math.hypot(x0 + dx * t - c.x, y0 + dy * t - c.y) < c.r) return true;
+  }
+  return false;
+}
+function updateGround(wdt, dt) {
+  for (let i = pools.length - 1; i >= 0; i--) {
+    const q = pools[i], left = q.until - clock;
+    q.mesh.material.opacity = 0.38 * Math.min(1, left);
+    if (Math.random() < dt * 14) emit(q.x + rnd(q.r * 0.7), heightAt(q.x, q.y) + 0.1, q.y + rnd(q.r * 0.7), 0, 0.6 + Math.random() * 0.6, 0, q.kind === 'sulfur' ? SALT.brimstone.flame : SALT.copper.flame, 0.5, 0.3, 0.07, 1.5, 1.2);
+    if ((q.tick -= wdt) <= 0) {
+      q.tick = 0.5;
+      for (const e of enemies) {
+        if (e.hp <= 0 || Math.hypot(e.x - q.x, e.y - q.y) > q.r + KINDS[e.kind].r * 0.5) continue;
+        if (q.kind === 'sulfur') { dotHit(e, 1 + Math.floor(floorNo / 4), 'blue'); if (e.hp > 0) applyFx(e, ['burn'], q.x, q.y); }
+        else applyFx(e, ['poison'], q.x, q.y);
+      }
+    }
+    if (left <= 0) { scene.remove(q.mesh); pools.splice(i, 1); }
+  }
+  for (let i = smokes.length - 1; i >= 0; i--) {
+    const c = smokes[i], left = c.until - clock;
+    if (Math.random() < dt * 22 * Math.min(1, left)) {
+      const a = Math.random() * Math.PI * 2, r = Math.sqrt(Math.random()) * c.r * 0.8;
+      puff(smokeFx, c.x + Math.sin(a) * r, heightAt(c.x, c.y) + 0.2 + Math.random() * 0.8, c.y + Math.cos(a) * r, { vy: 0.25, life: 1.6, s0: 0.45, s1: 1.3, c0: mix('foreground', 'background', 0.15), a: DARK ? 0.42 : 0.55, drag: 1, swirl: rnd(1) });
+    }
+    if (left <= 0) smokes.splice(i, 1);
+  }
+}
+function clearGround() { for (const q of pools) scene.remove(q.mesh); pools = []; smokes = []; }
+
 function react(e, a, b, power) {
-  const key = reactKey(SALT[a].fam, SALT[b].fam), R = REACTIONS[key];
-  const base = (5 + floorNo * 2) * power, boss = KINDS[e.kind].boss, ex = e.x, ey = e.y;
+  const key = reactKey(MARK(a).fam, MARK(b).fam), R = REACTIONS[key];
+  const base = (5 + floorNo * 2) * power, boss = KINDS[e.kind].boss, ex = e.x, ey = e.y, pud = onPuddle(e);
   const near = (r, self = true) => enemies.filter(o => o.hp > 0 && (self || o !== e) && Math.hypot(o.x - ex, o.y - ey) < r + KINDS[o.kind].r && rayClear(ex, ey, o.x, o.y));
   const hit = (o, d, col = R.color) => attackEnemy(o, Math.max(1, Math.round(d)), col, true);
   const stun = (o, t) => { o.stun = Math.max(o.stun, KINDS[o.kind].boss ? Math.min(0.5, t) : t); if (!KINDS[o.kind].boss) { o.windup = null; o.aim = null; } };
+  const blast = (r, mult, push, col) => {
+    for (const o of near(r)) { hit(o, base * (o === e ? mult : mult * 0.7), col); if (o.hp > 0 && !KINDS[o.kind].boss && push) knock(o, (o.x - ex) || 0.01, o.y - ey, push, true); }
+  };
   popup(ex, ey, R.name.toUpperCase(), R.color, 2.7);
   popups.at(-1).el.classList.add('big');
-  if (learnPage(key)) { announce(`NEW PAGE: ${R.name}`, R.color); msg(`Liber Ignis, new page: ${R.name} (${SALT[a].name} + ${SALT[b].name}). ${R.text}`); }
-  [392, 523, 659].forEach((f, k) => setTimeout(() => sound(f * (1 + FAM_ORDER.indexOf(SALT[b].fam) * 0.12), 0.18, 'triangle', f * 2, 0.06), k * 45));
+  if (learnPage(key)) { announce(`NEW PAGE: ${R.name}`, R.color); msg(`Liber Ignis, new page: ${R.name} (${MARK(a).name} + ${MARK(b).name}). ${R.text}`); }
+  [392, 523, 659].forEach((f, k) => setTimeout(() => sound(f * (1 + FAM_ORDER.indexOf(MARK(b).fam) * 0.1), 0.18, 'triangle', f * 2, 0.06), k * 45));
   hitStop = Math.max(hitStop, 0.09); shake = Math.max(shake, 0.28);
-  elemBurst(SALT[a].vis, ex, ey, 0.9); elemBurst(SALT[b].vis, ex, ey, 0.9);
+  for (const k of [a, b]) if (k === 'water') splash(ex, ey, 10); else elemBurst(MARK(k).vis, ex, ey, 0.9);
   if (boss) addPoise(e, 18);
+  const sicken = (o, n = 1) => { o.corrode = Math.min(3, (clock < (o.corrodeUntil ?? 0) ? o.corrode ?? 0 : 0) + n); o.corrodeUntil = clock + 8; };
+  const poison = (o, n) => { o.poisonN = Math.min(6, (o.poisonN ?? 0) + n); o.poison = 5; o.poisonTick ??= 1; };
   switch (R.name) {
     case 'Wildfire':
       hit(e, base);
       for (const o of near(2.6)) { applyFx(o, ['burn'], ex, ey); if (o !== e) { hit(o, base * 0.5, 'orange'); elemBurst('fire', o.x, o.y, 0.6); } }
       lightFlash(ex, ey, 'orange', 60, 0.4);
       break;
-    case 'Deep Freeze':
-      hit(e, base * 1.4);
-      if (e.hp > 0) { applyFx(e, ['freeze'], ex, ey); stun(e, 2.6); e.frozen = 2.6; }
-      for (let k = 0; k < 6; k++) spike(ex + rnd(0.5), ey + rnd(0.5), 0.8 + Math.random() * 0.5, 'cyan', 0.9, 0.26, k * 0.02);
+    case 'Flashfire':
+      blast(2.5, 1.6, 1.3, 'yellow');
+      for (const o of near(2.5)) applyFx(o, ['burn'], ex, ey);
+      elemBurst('fire', ex, ey, 1.5); lightFlash(ex, ey, 'yellow', 80, 0.35); flashLevel = Math.max(flashLevel, 0.3); noise(0.35, 0.35, 700);
+      break;
+    case 'Caustic Blaze': {
+      const stacks = e.poison > 0 ? e.poisonN ?? 0 : 0;
+      hit(e, base * (0.8 + 0.4 * stacks), 'orange');
+      if (e.hp > 0) { e.poisonN = 0; e.poison = 0; applyFx(e, ['burn'], ex, ey); sicken(e, 2); }
+      if (stacks) popup(ex, ey, `${stacks} stacks ignite`, 'orange', 2.2);
+      break;
+    }
+    case 'Thermite':
+      hit(e, base * 2.4, 'yellow');
+      if (e.hp > 0) { applyFx(e, ['burn'], ex, ey); e.burn = Math.max(e.burn, 4); e.burnHot = 2; }
+      for (let k = 0; k < 24; k++) emit(ex + rnd(0.2), heightAt(ex, ey) + 0.8, ey + rnd(0.2), rnd(3), 1 + Math.random() * 3, rnd(3), k % 2 ? '#ffffff' : '#ffb347', 0.6, -6, 0.06, 0.5, 0.6);
+      lightFlash(ex, ey, '#ffffff', 70, 0.3);
+      break;
+    case 'Steam':
+      for (const o of near(2.3)) { hit(o, base * (o === e ? 1 : 0.7), 'foreground'); stun(o, 1.1); applyFx(o, ['burn'], ex, ey); o.wetUntil = clock + 5; }
+      for (let k = 0; k < 24; k++) { const an = k / 24 * Math.PI * 2; puff(smokeFx, ex, heightAt(ex, ey) + 0.4, ey, { vx: Math.cos(an) * 3, vz: Math.sin(an) * 3, vy: 1.2, life: 0.9, s0: 0.3, s1: 1.1, c0: mix('foreground', 'cyan', 0.2), a: 0.45, drag: 1.6 }); }
+      break;
+    case 'Hiss':
+      hit(e, base * 0.4, 'muted');
+      if (e.hp > 0 && !(e.wpUntil > clock) && !e.tiFire) { e.burn = 0; e.burnHot = 0; popup(ex, ey, 'doused', 'cyan', 2.1); }
+      if (pud && clock > (pud.steamT ?? 0)) steamPuddle(pud);
+      e.wetUntil = clock + 3;
+      break;
+    case 'Runaway': {
+      let n = 0;
+      for (const o of near(3.6)) {
+        if (o !== e && !(o.coatUntil > clock)) continue;
+        const d = n++ * 140;
+        setTimeout(() => { if (o.hp <= 0) return; elemBurst('fire', o.x, o.y, 0.9); lightFlash(o.x, o.y, 'yellow', 40, 0.2); for (const q of enemies) if (q.hp > 0 && Math.hypot(q.x - o.x, q.y - o.y) < 1.5) hit(q, base * 0.9, 'yellow'); noise(0.2, 0.3, 900); }, d);
+        o.coatUntil = 0;
+      }
+      break;
+    }
+    case 'Toxic Plume':
+      blast(2.4, 1.0, 0.6, 'green');
+      for (const o of near(2.4)) { poison(o, 2); sicken(o); }
+      addPool(ex, ey, 'toxic', 1.6, 5);
+      elemBurst('poison', ex, ey, 1.4);
       break;
     case 'Overload':
       for (const o of near(2.2)) { hit(o, base * (o === e ? 1.2 : 0.8), 'yellow'); stun(o, 1.2); if (o !== e) lightningArc(ex, ey, o.x, o.y, 'yellow'); }
       flashLevel = Math.max(flashLevel, 0.4); lightFlash(ex, ey, '#ffffff', 70, 0.25);
       break;
-    case 'Blight':
-      hit(e, base * 0.6, 'green');
-      if (e.hp > 0) {
-        e.poisonN = Math.min(6, Math.max(2, (e.poisonN ?? 0) * 2)); e.poison = 5; e.poisonTick ??= 1;
-        e.corrode = 3; e.corrodeUntil = clock + 8;
-        if (e.bleed > 0) e.bleed *= 2;
-        if (e.burn > 0) e.burn *= 2;
-      }
-      for (const o of near(2.4, false)) { o.poisonN = Math.min(6, (o.poisonN ?? 0) + 2); o.poison = 5; o.poisonTick ??= 1; o.corrode = Math.min(3, (o.corrode ?? 0) + 1); o.corrodeUntil = clock + 7; elemBurst('poison', o.x, o.y, 0.6); }
+    case 'Shatterblast':
+      hit(e, base * 1.2, 'cyan');
+      for (const o of near(2.3, false)) { hit(o, base * 0.7, 'cyan'); o.slow = Math.max(o.slow ?? 0, 3); }
+      for (let k = 0; k < 16; k++) chunk('shard', ex + rnd(0.25), heightAt(ex, ey) + 0.6, ey + rnd(0.25), rnd(5), 1 + Math.random() * 2, rnd(5), 'cyan', 0.08, 1.1, true);
       break;
-    case 'Steam':
-      for (const o of near(2.3)) { hit(o, base * (o === e ? 1 : 0.7), 'foreground'); stun(o, 1.1); applyFx(o, ['burn'], ex, ey); }
-      for (let k = 0; k < 24; k++) { const an = k / 24 * Math.PI * 2; puff(smokeFx, ex, heightAt(ex, ey) + 0.4, ey, { vx: Math.cos(an) * 3, vz: Math.sin(an) * 3, vy: 1.2, life: 0.9, s0: 0.3, s1: 1.1, c0: mix('foreground', 'cyan', 0.2), a: 0.45, drag: 1.6 }); }
-      break;
-    case 'Flashfire':
-      for (const o of near(2.5)) { hit(o, base * (o === e ? 1.6 : 1.1), 'yellow'); applyFx(o, ['burn'], ex, ey); if (o.hp > 0 && !KINDS[o.kind].boss) knock(o, o.x - ex || 0.01, o.y - ey, 1.3, true); }
-      elemBurst('fire', ex, ey, 1.5); lightFlash(ex, ey, 'yellow', 80, 0.35); flashLevel = Math.max(flashLevel, 0.3);
-      noise(0.35, 0.35, 700);
-      break;
-    case 'Caustic Blaze': {
-      const stacks = e.poison > 0 ? e.poisonN ?? 0 : 0;
-      hit(e, base * (0.8 + 0.4 * stacks), 'orange');
-      if (e.hp > 0) { e.poisonN = 0; e.poison = 0; applyFx(e, ['burn'], ex, ey); e.corrode = Math.min(3, (e.corrode ?? 0) + 2); e.corrodeUntil = clock + 7; }
-      if (stacks) popup(ex, ey, `${stacks} stacks ignite`, 'orange', 2.2);
+    case 'Detonation': {
+      const mg = b === 'magnesium', k = b === 'potassium';
+      blast(k ? 2.8 : 2.4, k ? 2.0 : 1.7, k ? 2.2 : 1.6, 'red');
+      if (mg) { for (const o of near(3.2)) stun(o, 1.6); flashLevel = Math.max(flashLevel, 0.6); lightFlash(ex, ey, '#ffffff', 120, 0.6); }
+      elemBurst('fire', ex, ey, 1.6); splash(ex, ey, 24); lightFlash(ex, ey, 'yellow', 90, 0.4);
+      if (pud && clock > (pud.steamT ?? 0)) steamPuddle(pud);
+      if (Math.hypot(P.x - ex, P.y - ey) < 1.5 && !(P.invuln > 0)) { hurtPlayer(2 + Math.floor(floorNo / 3), { trap: true }); msg('The water erupts, and you are too close.'); }
+      shake = Math.max(shake, 0.55); noise(0.5, 0.45, 500);
       break;
     }
-    case 'Shatter':
-      hit(e, base * 3, 'cyan');
-      if (e.hp > 0) stun(e, 1.3);
-      for (let k = 0; k < 14; k++) chunk('shard', ex + rnd(0.25), heightAt(ex, ey) + 0.6, ey + rnd(0.25), rnd(3.5), 2 + Math.random() * 3, rnd(3.5), k % 2 ? 'cyan' : mix('cyan', 'foreground', 0.6), 0.08, 1.1, true);
-      break;
-    case 'Rime Rot':
-      hit(e, base * 0.5, 'cyan');
-      if (e.hp > 0) { e.slow = Math.max(e.slow ?? 0, 5); e.corrode = 3; e.corrodeUntil = clock + 8; e.poisonN = Math.min(6, (e.poisonN ?? 0) + 3); e.poison = 5; e.poisonTick ??= 1; }
+    case 'Blight':
+      hit(e, base * 0.6, 'green');
+      if (e.hp > 0) { e.poisonN = Math.min(6, Math.max(2, (e.poisonN ?? 0) * 2)); e.poison = 5; e.poisonTick ??= 1; sicken(e, 3); if (e.bleed > 0) e.bleed *= 2; if (e.burn > 0) e.burn *= 2; }
+      for (const o of near(2.4, false)) { poison(o, 2); sicken(o); elemBurst('poison', o.x, o.y, 0.6); }
       break;
     case 'Galvanize': {
       let cur = e; const done = new Set([e]);
       for (let j = 0; j < 4 && cur; j++) {
         hit(cur, base * (j ? 0.8 : 1), 'magenta');
-        if (cur.hp > 0) { cur.poisonN = Math.min(6, (cur.poisonN ?? 0) + 1); cur.poison = 4; cur.poisonTick ??= 1; cur.corrode = Math.min(3, (cur.corrode ?? 0) + 1); cur.corrodeUntil = clock + 7; }
+        if (cur.hp > 0) { poison(cur, 1); sicken(cur); }
         let next = null, nd = 3.6;
         for (const o of enemies) { if (o.hp <= 0 || done.has(o)) continue; const d = Math.hypot(o.x - cur.x, o.y - cur.y); if (d < nd && rayClear(cur.x, cur.y, o.x, o.y)) { nd = d; next = o; } }
         if (next) { lightningArc(cur.x, cur.y, next.x, next.y, j % 2 ? 'green' : 'magenta'); done.add(next); }
         cur = next;
       }
+      break;
+    }
+    case 'Rime Rot':
+      hit(e, base * 0.5, 'cyan');
+      if (e.hp > 0) { e.slow = Math.max(e.slow ?? 0, 5); sicken(e, 3); poison(e, 3); }
+      break;
+    case 'Acid Bath':
+      hit(e, base * 0.7, 'green');
+      if (e.hp > 0) { sicken(e, 3); poison(e, 3); }
+      if (pud && pud.state !== 'ice' && pud.state !== 'shock') setPuddle(pud, 'toxic');
+      break;
+    case 'Shrapnel Storm':
+      for (const o of near(2.4)) { hit(o, base * (o === e ? 1.1 : 0.8), 'orange'); if (o.hp > 0) { o.bleed = Math.max(o.bleed ?? 0, 4); o.bleedTick ??= 1; } }
+      for (let k = 0; k < 30; k++) emit(ex, heightAt(ex, ey) + 0.7, ey, rnd(6), Math.random() * 2, rnd(6), '#ffb347', 0.45, -4, 0.05, 0.3, 0.5);
+      break;
+    case 'Shatter':
+      hit(e, base * 3, 'cyan');
+      if (e.hp > 0) stun(e, 1.3);
+      for (let k = 0; k < 14; k++) chunk('shard', ex + rnd(0.25), heightAt(ex, ey) + 0.6, ey + rnd(0.25), rnd(3.5), 2 + Math.random() * 3, rnd(3.5), k % 2 ? 'cyan' : mix('cyan', 'foreground', 0.6), 0.08, 1.1, true);
+      break;
+    case 'Quench':
+      for (const o of near(1.9)) { hit(o, base * (o === e ? 1.1 : 0.7), 'cyan'); stun(o, 0.7); if (o.hp > 0) { o.bleed = Math.max(o.bleed ?? 0, 3); o.bleedTick ??= 1; } }
+      if (pud && clock > (pud.steamT ?? 0)) steamPuddle(pud);
+      break;
+    case 'Deep Freeze':
+      hit(e, base * 1.4);
+      if (e.hp > 0) { applyFx(e, ['freeze'], ex, ey); stun(e, 2.6); e.frozen = 2.6; }
+      for (let k = 0; k < 6; k++) spike(ex + rnd(0.5), ey + rnd(0.5), 0.8 + Math.random() * 0.5, 'cyan', 0.9, 0.26, k * 0.02);
+      break;
+    case 'Flash Freeze': {
+      hit(e, base * 0.8, 'cyan');
+      const trapped = pud ? enemies.filter(o => o.hp > 0 && onPuddle(o) === pud) : [e];
+      if (pud) setPuddle(pud, 'ice');
+      for (const o of trapped) if (o.hp > 0) { applyFx(o, ['freeze'], ex, ey); stun(o, 2.2); }
+      if (trapped.length > 1) popup(ex, ey, `${trapped.length} frozen in`, 'cyan', 2.2);
       break;
     }
   }
@@ -5479,16 +5619,68 @@ function react(e, a, b, power) {
 // One salt's effect on a foe. ctx 'blade' for a heated blow, 'burst' for the torch burst.
 function applySalt(e, k, d, white, ctx = 'blade') {
   if (e.hp <= 0) return;
-  const boss = KINDS[e.kind].boss;
+  const boss = KINDS[e.kind].boss, blade = ctx === 'blade';
   switch (SALT[k].fx) {
-    case 'burn': if (ctx === 'burst' || white || random() < 0.5) applyFx(e, ['burn'], P.x, P.y); break;
-    case 'deepburn':
+    case 'burn': if (!blade || white || random() < 0.5) applyFx(e, ['burn'], P.x, P.y); break;
+    case 'beacon':
+      if (!(e.beacon > clock)) { popup(e.x, e.y, 'lit up', 'red', 2.2); lightFlash(e.x, e.y, SALT.strontium.flame, 35, 1.2); }
+      e.beacon = clock + 8;
+      if (white) applyFx(e, ['burn'], P.x, P.y);
+      break;
+    case 'wp':
+      applyFx(e, ['burn'], P.x, P.y);
+      if (e.hp > 0) e.wpUntil = clock + 10;
+      if (clock > (P.smokeT ?? 0)) { P.smokeT = clock + (blade ? 1.5 : 3); addSmoke(e.x, e.y, white ? 2.0 : 1.6); }
+      break;
+    case 'coat': {
+      e.coatUntil = clock + 6;
+      if (!blade) break;
+      const splash = Math.max(1, Math.round(d * 0.35));
+      for (const o of enemies) if (o !== e && o.hp > 0 && Math.hypot(o.x - e.x, o.y - e.y) < 1.4 + KINDS[o.kind].r) { attackEnemy(o, splash, 'yellow'); o.coatUntil = clock + 6; }
+      for (let j = 0; j < 8; j++) emit(e.x, heightAt(e.x, e.y) + 0.6, e.y, rnd(2.5), 1 + Math.random() * 2, rnd(2.5), SALT.sodium.flame, 0.4, -5, 0.05, 0.4, 0.6);
+      noise(0.08, 0.12, 3200);
+      break;
+    }
+    case 'kick': {
+      e.coatUntil = clock + 6;
+      for (let j = 0; j < 12; j++) emit(e.x, heightAt(e.x, e.y) + 0.6, e.y, rnd(3.5), 1 + Math.random() * 2.5, rnd(3.5), j % 2 ? '#ffffff' : SALT.potassium.flame, 0.35, -5, 0.05, 0.4, 0.6);
+      if (!boss && blade) { const dx = e.x - P.x, dy = e.y - P.y; if (dx || dy) knock(e, dx, dy, white ? 1.2 : 0.8, true); }
+      break;
+    }
+    case 'thermal':
       applyFx(e, ['burn'], P.x, P.y);
       if (e.hp > 0) { e.burn = Math.max(e.burn, white ? 6 : 4.5); e.burnHot = 2; e.lastFireT = clock + e.burn; }
       break;
-    case 'brand':
-      if (!(e.brand > clock)) popup(e.x, e.y, 'branded', 'yellow', 2.2);
-      e.brand = clock + 8;
+    case 'dazzle':
+      e.stun = Math.max(e.stun, boss ? 0.35 : white ? 1.5 : 0.8); if (!boss) { e.windup = null; e.aim = null; }
+      lightFlash(e.x, e.y, '#ffffff', white ? 60 : 35, 0.2);
+      flashLevel = Math.max(flashLevel, white ? 0.25 : 0.12);
+      popup(e.x, e.y, 'dazzled', 'foreground', 2.2);
+      break;
+    case 'sulfur':
+      applyFx(e, ['poison'], P.x, P.y);
+      if (white && blade) applyFx(e, ['poison'], P.x, P.y);
+      if ((white || random() < (blade ? 0.45 : 0.15)) && clock > (P.poolT ?? 0)) { P.poolT = clock + 0.8; addPool(e.x, e.y, 'sulfur', white ? 1.3 : 1.0); }
+      break;
+    case 'corrode':
+      e.corrode = Math.min(3, (clock < (e.corrodeUntil ?? 0) ? e.corrode ?? 0 : 0) + (white ? 2 : 1));
+      e.corrodeUntil = clock + 7;
+      if (blade) popup(e.x, e.y, `sickened ×${e.corrode}`, 'green', 2.2);
+      break;
+    case 'toxfire':
+      applyFx(e, ['burn', 'poison'], P.x, P.y);
+      break;
+    case 'sparks':
+      if (!(e.bleed > 0)) popup(e.x, e.y, 'bleeding', 'red', 2.1);
+      e.bleed = Math.max(e.bleed ?? 0, white ? 4.5 : 3.5); e.bleedTick ??= 1.0;
+      for (let j = 0; j < 14; j++) emit(e.x, heightAt(e.x, e.y) + 0.7, e.y, rnd(3), 0.5 + Math.random() * 2, rnd(3), SALT.iron.flame, 0.5, -6, 0.045, 0.3, 0.5);
+      // The sparks fly: powder kegs fizz, braziers catch.
+      hazardHit(e.x, e.y, 1.6, ['fire']);
+      if (blade && Math.hypot(e.x - P.x, e.y - P.y) < 1.4 && random() < 0.25 && !boss) { e.stun = Math.max(e.stun, 0.5); e.windup = null; popup(e.x, e.y, 'sparks in the eyes', 'orange', 2.3); }
+      break;
+    case 'pierce':
+      if (boss) addPoise(e, white ? 12 : 8);
+      if (e.burn > 0) e.tiFire = true;
       break;
     case 'chill':
       e.chillN = clock < (e.chillT ?? 0) ? (e.chillN ?? 0) + 1 : 1; e.chillT = clock + 4;
@@ -5506,49 +5698,6 @@ function applySalt(e, k, d, white, ctx = 'blade') {
       if ((dx || dy) && knock(e, dx, dy, white ? 1.1 : 0.7, true)) { e.stun = Math.max(e.stun, 1.3); e.windup = null; e.aim = null; popup(e.x, e.y, 'pinned', 'muted', 2.2); }
       break;
     }
-    case 'dazzle':
-      e.stun = Math.max(e.stun, boss ? 0.35 : white ? 1.5 : 0.8); if (!boss) { e.windup = null; e.aim = null; }
-      lightFlash(e.x, e.y, '#ffffff', white ? 60 : 35, 0.2);
-      flashLevel = Math.max(flashLevel, white ? 0.25 : 0.12);
-      popup(e.x, e.y, 'dazzled', 'foreground', 2.2);
-      break;
-    case 'shock': {
-      applyFx(e, ['shock'], P.x, P.y);
-      if (ctx === 'burst') break;
-      let best = null, bd = 3.4;
-      for (const o of enemies) { if (o === e || o.hp <= 0) continue; const dd = Math.hypot(o.x - e.x, o.y - e.y); if (dd < bd && rayClear(e.x, e.y, o.x, o.y)) { bd = dd; best = o; } }
-      if (best) { lightningArc(e.x, e.y, best.x, best.y, 'magenta'); attackEnemy(best, Math.max(1, Math.round(d * 0.5)), 'magenta'); applyFx(best, ['shock'], e.x, e.y); }
-      break;
-    }
-    case 'burst': {
-      if (ctx === 'burst') { applyFx(e, ['knock'], P.x, P.y); break; }
-      const splash = Math.max(1, Math.round(d * 0.5)), r = white ? 2.0 : 1.5;
-      for (const o of enemies) {
-        if (o === e || o.hp <= 0 || Math.hypot(o.x - e.x, o.y - e.y) > r + KINDS[o.kind].r) continue;
-        if (KINDS[o.kind].boss && !arena?.locked) continue;
-        attackEnemy(o, splash, 'yellow');
-      }
-      elemBurst('fire', e.x, e.y, white ? 0.9 : 0.6);
-      lightFlash(e.x, e.y, 'yellow', 40, 0.25);
-      noise(0.12, 0.18, 2600);
-      break;
-    }
-    case 'corrode':
-      e.corrode = Math.min(3, (clock < (e.corrodeUntil ?? 0) ? e.corrode ?? 0 : 0) + (white ? 2 : 1));
-      e.corrodeUntil = clock + 7;
-      if (ctx === 'blade') popup(e.x, e.y, `corroded ×${e.corrode}`, 'green', 2.2);
-      break;
-    case 'poison':
-      applyFx(e, ['poison'], P.x, P.y);
-      if (white && ctx === 'blade') applyFx(e, ['poison'], P.x, P.y);
-      break;
-    case 'bleed':
-      if (!(e.bleed > 0)) popup(e.x, e.y, 'bleeding', 'red', 2.1);
-      e.bleed = Math.max(e.bleed ?? 0, white ? 4.5 : 3.5); e.bleedTick ??= 1.0;
-      break;
-    case 'drain':
-      if (P.hp < P.maxHp && (ctx === 'blade' || random() < 0.35)) { const n = Math.min(white ? 2 : 1, P.maxHp - P.hp); P.hp += n; popup(P.x, P.y, `+${n}`, 'green', 1.6); drainWisps(e); }
-      break;
   }
 }
 
@@ -6101,6 +6250,8 @@ function updateEnemies(wdt) {
     if (e.burn > 0) {
       e.burn -= wdt; e.burnTick = (e.burnTick ?? 0.5) - wdt;
       if (e.burnTick <= 0) { e.burnTick = 0.5; dotHit(e, (1 + Math.floor(floorNo / 5)) * (e.burnHot ?? 1), 'red'); if (e.hp <= 0) continue; }
+      if (e.burn <= 0 && e.wpUntil > clock) { e.burn = 2.5; popup(e.x, e.y, 'reignites', 'yellow', 2); }
+      if (e.burn <= 0) { e.burnHot = 0; e.tiFire = false; }
     }
     if (e.poison > 0) {
       e.poison -= wdt; e.poisonTick = (e.poisonTick ?? 1) - wdt;
@@ -6210,10 +6361,14 @@ function updateEnemies(wdt) {
     }
 
     if (e.flinch > 0) { e.flinch -= wdt; continue; }
+    if (smokes.length && inSmoke(e.x, e.y) && !e.windup && !e.aim) {
+      if (clock > (e.coughT ?? 0)) { e.coughT = clock + 2.5; popup(e.x, e.y, 'blinded', 'muted', 2); }
+      e.face += wdt * 2; continue;
+    }
     if (e.elite === 'caller') { updateCaller(e, K, dist, wdt); continue; }
 
     if (e.kind === 'archer' || e.kind === 'imp') {
-      if (e.cd <= 0 && dist <= K.range && dist >= (e.kind === 'imp' ? 1.2 : 1.4) && rayClear(e.x, e.y, P.x, P.y)) {
+      if (e.cd <= 0 && dist <= K.range && dist >= (e.kind === 'imp' ? 1.2 : 1.4) && rayClear(e.x, e.y, P.x, P.y) && !smokeBlocks(e.x, e.y, P.x, P.y)) {
         const angle = Math.atan2(dx, dy);
         e.aim = { angle, t: 0, dur: K.windup, len: rayWallDist(e.x, e.y, Math.sin(angle), Math.cos(angle), 8) };
         sound(e.kind === 'imp' ? 420 : 600, 0.12, 'triangle', e.kind === 'imp' ? 760 : 900, 0.05);
@@ -7433,7 +7588,7 @@ function newRun() {
   floorNo = FORCE_FLOOR || 1; runTime = 0; gold = 0; goldSpent = 0; kills = 0; choice = null; logLines = [];
   P = {
     x: 0, y: 0, hp: 24, maxHp: 24, baseHp: 24, potions: 1, cd: [0, 0, 0], relics: [], phoenixUsed: false, face: 0, curse: 0,
-    heat: 40, mix: ['pitch', null], blade: ['pitch', null], salts: { copper: 2, nitre: 2, sodium: 1 },
+    heat: 40, mix: ['pitch', null], blade: ['pitch', null], salts: { copper: 2, nitre: 2, sodium: 2 },
     gear: starterGear(), attackCd: 0, swingT: 0, swingElapsed: 0, swingHit: false, swingAngle: 0,
     dodgeT: 0, dodgeCd: 0, dodgeDx: 0, dodgeDy: 0, lungeT: 0, lungeDx: 0, lungeDy: 0, lungeHit: null, invuln: 0, stepT: 0, curseTick: 1.5,
   };
@@ -7674,6 +7829,7 @@ function update(dt) {
   if (dead) return;
   updateSpells(wdt, dt);
   if (dead) return;
+  updateGround(wdt, dt);
 
   if (P.chill > 0) P.chill = Math.max(0, P.chill - wdt);
   if (P.curse > 0) {
@@ -7950,7 +8106,7 @@ function draw(dt) {
     if (e.hp <= 0 || !e.mesh) continue;
     const ex0 = e.mesh.position.x, ez0 = e.mesh.position.z;
     animBody(e.mesh, e.x, e.y, Math.max(wdt, dt * 0.35));
-    const seen = visAt(e.x, e.y);
+    const seen = visAt(e.x, e.y) || (e.beacon > clock && e.hp > 0);
     e.mesh.visible = seen;
     const face = (e.elite === 'ironclad' && !e.windup ? e.guardFace : e.face) ?? Math.atan2(P.x - e.x, P.y - e.y);
     e.mesh.rotation.y = dampAngle(e.mesh.rotation.y, e.awake ? face : e.mesh.rotation.y, 10, Math.max(wdt, dt * 0.2));
@@ -7997,7 +8153,7 @@ function draw(dt) {
     e.bar.style.top = `${p.y}px`;
     e.bar.firstChild.style.width = `${Math.max(0, e.hp / e.maxHp) * 100}%`;
     e.bar.classList.toggle('stun', e.stun > 0);
-    { const m = markOf(e), c = m ? SALT[m.el].flame : ''; if (e.bar.dataset.mk !== c) { e.bar.dataset.mk = c; e.bar.style.boxShadow = c ? `0 0 0 2px ${c}, 0 0 8px ${c}` : ''; } }
+    { const m = markOf(e), c = m ? MARK(m.el).flame : ''; if (e.bar.dataset.mk !== c) { e.bar.dataset.mk = c; e.bar.style.boxShadow = c ? `0 0 0 2px ${c}, 0 0 8px ${c}` : ''; } }
     if (e.label) {
       e.label.style.display = e.bar.style.display;
       e.label.style.left = `${p.x}px`;
