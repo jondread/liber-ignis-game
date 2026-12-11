@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Torchdeep</title>
-<meta name="description" content="Torch-lit real-time dungeon crawl where time slows when you stand still, with abilities and relics">
+<meta name="description" content="Torch-lit dungeon crawl where your torch heats your blade: burn exotic salts for different powers, and trade light for heat">
 <style>
   html, body { margin: 0; height: 100%; overflow: hidden; background: var(--background); color: var(--foreground); font-family: ui-monospace, "JetBrainsMono Nerd Font", monospace; }
   canvas { display: block; }
@@ -12,12 +12,18 @@
   #floor { font-size: 26px; letter-spacing: 3px; color: var(--accent); }
   #hpbar { width: 230px; height: 14px; border-radius: 7px; margin: 6px 0 4px; overflow: hidden; background: color-mix(in srgb, var(--foreground) 18%, transparent); }
   #hpfill { height: 100%; background: var(--red); transition: width .2s; }
+  #heatbar { position: relative; width: 230px; height: 10px; border-radius: 5px; margin: 2px 0 4px; overflow: hidden; background: color-mix(in srgb, var(--foreground) 12%, transparent); }
+  #heatfill { height: 100%; width: 0; background: var(--orange); box-shadow: 0 0 10px var(--orange); }
+  #heatbar i { position: absolute; top: 0; bottom: 0; width: 1px; background: color-mix(in srgb, var(--background) 70%, transparent); }
+  #heattext { font-size: 13px; letter-spacing: 1px; }
+  #heattext b { font-weight: 600; }
+  .skill.heating { border-color: var(--orange); box-shadow: 0 0 12px color-mix(in srgb, var(--orange) 50%, transparent); }
   #right { text-align: right; }
   #relics { margin-top: 10px; display: flex; flex-direction: column; gap: 4px; align-items: flex-end; }
   .relic { font-size: 13px; padding: 3px 9px; border-radius: 6px; background: color-mix(in srgb, var(--background) 75%, transparent); border-left: 3px solid var(--c); }
-  #skills { position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%); display: flex; gap: 10px; pointer-events: none; }
-  .skill { width: 96px; padding: 7px 6px; border-radius: 10px; text-align: center; font-size: 13px; background: color-mix(in srgb, var(--background) 82%, transparent); border: 1px solid color-mix(in srgb, var(--foreground) 22%, transparent); transition: opacity .2s; }
-  .skill b { display: block; font-size: 15px; color: var(--accent); }
+  #skills { position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%); display: flex; gap: 8px; pointer-events: none; }
+  .skill { width: 84px; padding: 7px 5px; border-radius: 10px; text-align: center; font-size: 13px; background: color-mix(in srgb, var(--background) 82%, transparent); border: 1px solid color-mix(in srgb, var(--foreground) 22%, transparent); transition: opacity .2s; }
+  .skill b { display: block; font-size: 14px; color: var(--accent); white-space: nowrap; }
   .skill span { color: color-mix(in srgb, var(--foreground) 65%, var(--background)); }
   .skill.cool { opacity: .4; }
   .skill.spell { width: 128px; border-color: var(--c); }
@@ -151,8 +157,10 @@
 <body>
 <div id="hud">
   <div>
-    <div id="floor"><span id="floorno">FLOOR 1</span> <span id="timepill">SLOW</span></div>
+    <div id="floor"><span id="floorno">FLOOR 1</span> <span id="timepill" style="display:none">SLOW</span></div>
     <div id="hpbar"><div id="hpfill"></div></div>
+    <div id="heatbar"><div id="heatfill"></div><i style="left:25%"></i><i style="left:60%"></i><i style="left:90%"></i></div>
+    <div id="heattext"></div>
     <div>HP <span id="hptext"></span> · DMG <span id="atk"></span> · ARMOR <span id="arm"></span></div>
     <div id="style"></div>
     <div id="status"></div>
@@ -182,6 +190,8 @@
   <div class="skill spell" id="sk6"><b>5</b><span></span></div>
   <div class="skill" id="sk4"><b>Shift Roll</b><span></span></div>
   <div class="skill" id="sk3"><b>F Potion</b><span></span></div>
+  <div class="skill" id="skH"><b>R Heat</b><span>hold</span></div>
+  <div class="skill" id="skF"><b>T Fuel</b><span></span></div>
 </div>
 <div id="choice"><div>
   <h2>CHOOSE A RELIC</h2>
@@ -192,7 +202,7 @@
 
 <div id="title" class="screen show"><div>
   <h1>TORCHDEEP</h1>
-  <p>Descend by torchlight. Time moves only when you move — freeze arrows in mid-air, dodge red strikes, and strike back.</p>
+  <p>Descend by torchlight. A cold blade barely bites — hold your weapon to the flame to heat it, but every moment at the torch dims the dark around you. Burn copper, magnesium and stranger salts for stranger fire.</p>
   <p><span class="key">WASD/Arrows</span> move · <span class="key">Space/Click</span> attack · <span class="key">Shift/R-Click</span> dodge roll · <span class="key">1 2 3</span> skills · <span class="key">F</span> potion · <span class="key">G</span> equip · <span class="key">E</span> descend</p>
   <p id="continue"></p>
   <p id="deepest" class="dim"></p>
@@ -215,11 +225,13 @@
 <div id="help" class="screen"><div>
   <h1>CONTROLS</h1>
   <table>
-    <tr><td class="key">WASD / Arrows</td><td>Move freely — time flows at full speed while you move</td></tr>
-    <tr><td class="key">Stand still</td><td>Time slows to a crawl so you can read arrows &amp; swings</td></tr>
+    <tr><td class="key">WASD / Arrows</td><td>Move</td></tr>
+    <tr><td class="key">R (hold)</td><td>Heat your weapon in the torch. You stand still and your light dims while you do. Heat cools over time and with every blow</td></tr>
+    <tr><td class="key">T</td><td>Change the salt burning in your torch: Pitch, Copper, Magnesium, Strontium, Sodium. Each pinch infuses one heating</td></tr>
+    <tr><td class="key">Heat</td><td>Cold blades deal about half damage, white-hot ones about 1.6×. From Hot upward, blows carry the fuel's effect</td></tr>
     <tr><td class="key">Space / L-Click</td><td>Attack with your equipped weapon (aims toward cursor on click)</td></tr>
     <tr><td class="key">Shift / R-Click</td><td>Dodge roll with brief invulnerability through red attacks</td></tr>
-    <tr><td class="key">Combo</td><td>Keep attacking: every third swing is a heavy finisher. Unbroken hits build a damage bonus</td></tr>
+    <tr><td class="key">Combo</td><td>Every third swing in a chain is a heavy finisher. Swings are slow and committed: pick your moment</td></tr>
     <tr><td class="key">Perfect dodge</td><td>Roll just as a blow or arrow lands: time freezes and your next hit is a crushing riposte</td></tr>
     <tr><td class="key">1</td><td>Lunge: dash forward for double damage and knockback</td></tr>
     <tr><td class="key">2</td><td>Whirl: spin attack hitting and knocking back nearby foes</td></tr>
@@ -379,7 +391,7 @@ const ACTIONS = {
   left: ['ArrowLeft', 'KeyA'], right: ['ArrowRight', 'KeyD'], up: ['ArrowUp', 'KeyW'], down: ['ArrowDown', 'KeyS'],
   action: ['Space', 'Enter'], dodge: ['ShiftLeft', 'ShiftRight'], descend: ['KeyE'],
   pause: ['Escape', 'KeyP'], leave: ['KeyQ'], mute: ['KeyM'], help: ['Slash'],
-  skill1: ['Digit1', 'Numpad1'], skill2: ['Digit2', 'Numpad2'], skill3: ['Digit3', 'Numpad3'], spell1: ['Digit4', 'Numpad4'], spell2: ['Digit5', 'Numpad5'], potion: ['KeyF'], newrun: ['KeyN'], equip: ['KeyG'], scrap: ['KeyX'], sheet: ['KeyI', 'Tab'], map: ['KeyV'],
+  skill1: ['Digit1', 'Numpad1'], skill2: ['Digit2', 'Numpad2'], skill3: ['Digit3', 'Numpad3'], spell1: ['Digit4', 'Numpad4'], spell2: ['Digit5', 'Numpad5'], potion: ['KeyF'], heat: ['KeyR'], fuel: ['KeyT'], newrun: ['KeyN'], equip: ['KeyG'], scrap: ['KeyX'], sheet: ['KeyI', 'Tab'], map: ['KeyV'],
 };
 const _held = new Set(), _pressed = new Set(), _stepPressed = new Set();
 let _inStep = false;
@@ -502,6 +514,7 @@ const KINDS = {
   lich:   { name: 'Lich of the Deep', hp: 135, dmg: 5, worth: 320, speed: 1.65, r: 0.48, range: 6.5, windup: 0.8, hitR: 1.4, cd: 0.95,
             boss: true, title: 'LICH OF THE DEEP', sub: 'Lord of the Darkened Vault' },
 };
+for (const k of Object.values(KINDS)) if (!k.boss) k.windup *= 1.2;   // clearer tells for slower fights
 const BOSS_ORDER = ['warden', 'ogre', 'lich'];
 const FORCE_BOSS = (location.hash.match(/boss=(\w+)/) ?? [])[1];
 const FORCE_FLOOR = Number((location.hash.match(/floor=(\d+)/) ?? [])[1] || 0);
@@ -519,7 +532,7 @@ const FORCE_ELITE = (location.hash.match(/elite=(\w+)/) ?? [])[1];
 const FORCE_SHRINE = (location.hash.match(/shrine=(\w+)/) ?? [])[1];
 const FORCE_FOE = (location.hash.match(/foe=(\w+)/) ?? [])[1];
 const FORCE_HAZ = (location.hash.match(/haz=(\w+)/) ?? [])[1];
-if (FORCE_HAZ) window.TD_HAZ = { hit: (...a) => hazardHit(...a), list: () => hazards, player: () => P, foes: () => enemies, spawn: (k, x, y) => { spawnEnemy(k, x, y); attachEnemy(enemies.at(-1)); }, coins: (n, g) => spawnCoins(P.x + 2, P.y, n, g) };
+if (FORCE_HAZ || location.hash.includes('debug')) window.TD_HAZ = { hit: (...a) => hazardHit(...a), list: () => hazards, player: () => P, foes: () => enemies, spawn: (k, x, y) => { spawnEnemy(k, x, y); attachEnemy(enemies.at(-1)); }, coins: (n, g) => spawnCoins(P.x + 2, P.y, n, g) };
 let blockHint = false;
 const SKILLS = [{ name: 'Lunge', cd: 4 }, { name: 'Whirl', cd: 5 }, { name: 'Flare', cd: 9 }];
 
@@ -688,6 +701,25 @@ const ELEMENTS = {
 };
 const EL_ORDER = Object.keys(ELEMENTS);
 const FX_NAME = { burn: 'burning', slow: 'chill', freeze: 'freeze', shock: 'shock', poison: 'poison', knock: 'knockback', stun: 'stun', drain: 'life drain' };
+
+// ---------- the torch: salts burned in its flame colour the fire and decide what a heated blade does ----------
+// Real flame-test colours: copper burns blue-green, strontium crimson, sodium yellow, magnesium blinding white.
+const FUELS = {
+  pitch:     { name: 'Pitch',     flame: '#ff8a2a', color: 'orange',     short: 'scorch',   text: 'Plain burning pitch. Hot blows can set foes alight.' },
+  copper:    { name: 'Copper',    flame: '#22e0a6', color: 'green',      short: 'corrode',  text: 'Blue-green flame. Hot blows corrode: each stack (max 3) makes the foe take 15% more damage.' },
+  magnesium: { name: 'Magnesium', flame: '#eef4ff', color: 'foreground', short: 'dazzle',   text: 'Blinding white. Hot blows dazzle and stun. Heating with it brightens your light instead of dimming it.' },
+  strontium: { name: 'Strontium', flame: '#ff2448', color: 'red',        short: 'deep burn', text: 'Crimson flame. Hot blows set deep fires that burn twice as hard and longer.' },
+  sodium:    { name: 'Sodium',    flame: '#ffd21a', color: 'yellow',     short: 'burst',    text: 'Sputtering yellow. Hot blows burst, splashing half damage onto foes nearby.' },
+};
+const FUEL_ORDER = Object.keys(FUELS);
+const SALTS = FUEL_ORDER.filter(k => k !== 'pitch');
+// Heat per second at the torch, cooling per second away from it, heat spent per blow.
+const HEAT = { rate: 32, drain: 3.2, perHit: 13 };
+const HEAT_NAMES = ['COLD', 'WARM', 'HOT', 'WHITE-HOT'];
+const heatTier = h => h >= 90 ? 3 : h >= 60 ? 2 : h >= 25 ? 1 : 0;
+const heatMult = (h = P.heat ?? 0) => 0.5 + h / 100 * 1.1;   // cold 0.5×, white-hot 1.6×
+// Slower, committed swings: longer windups, longer recovery.
+const PACE = { cd: 1.75, dur: 1.35, windup: 1.7, move: 1.5 };
 // Every pair of elements is a spell. Shapes: bolt, nova, rain, zone, cone, chain, lance, dash, orbit.
 const SPELLS = {
   'fire+fire':           { name: 'Fireball',        shape: 'bolt',  cd: 5,   dmg: 12,   radius: 1.8, speed: 11.5, fx: ['burn'], desc: 'Hurl a fireball that bursts into flame' },
@@ -878,6 +910,15 @@ function recalc() {
       });
     }
     playerHand.userData.trail = w && w.tier >= 1 && blade ? { obj: blade, tip, color: RARITIES[w.tier].color, tier: w.tier } : null;
+    // The blade glows with heat: give it its own materials so nothing else in the dungeon glows along with it.
+    const heatMats = [];
+    playerHand.traverse(o => {
+      if (!o.isMesh) return;
+      o.material = Array.isArray(o.material) ? o.material.map(m => m.clone()) : o.material.clone();
+      for (const m of [o.material].flat()) if (m.emissive) heatMats.push(m);
+    });
+    playerHand.userData.heatMats = heatMats;
+    playerHand.userData.heatTip = blade ? { obj: blade, tip } : null;
   }
   armorLook();
 }
@@ -2306,12 +2347,18 @@ function strike(e, mult = 1, extra = 0, dx = 0, dy = 0, opts = {}) {
     if (S.vsFull && e.hp === e.maxHp) d *= 1 + S.vsFull;
     if (S.vsBeast && (e.kind === 'rat' || e.kind === 'brute' || e.kind === 'ogre')) d *= 1 + S.vsBeast;
     if (S.vsBone && (e.kind === 'skel' || e.kind === 'archer' || e.kind === 'warden' || e.kind === 'lich')) d *= 1 + S.vsBone;
-    d *= mult * comboMult();
+    // Heat is spent once per swing, however many foes it catches; every foe in the swing feels the same heat.
+    if (P.heatSpentAt !== clock) { P.heatSnap = P.heat; P.heat = Math.max(0, P.heat - HEAT.perHit * (opts.heavy ? 1.5 : 1)); P.heatSpentAt = clock; }
+    const hv = P.heatSnap ?? P.heat;
+    d *= mult * comboMult() * heatMult(hv);
+    if (clock < (e.corrodeUntil ?? 0)) d *= 1 + 0.15 * (e.corrode ?? 0);
     if (heightAt(P.x, P.y) > heightAt(e.x, e.y) + 0.3) d *= 1.2;   // high ground
     const crit = opts.forceCrit || random() < S.crit;
     if (crit) d *= S.critMult;
     if (h === 1) popup(P.x, P.y, 'double strike', 'accent', 2);
-    attackEnemy(e, Math.max(1, Math.round(d)), crit ? 'yellow' : 'foreground', crit);
+    const tier = heatTier(hv);
+    attackEnemy(e, Math.max(1, Math.round(d)), crit ? 'yellow' : tier >= 2 ? FUELS[bladeFuel()].color : tier === 0 ? 'muted' : 'foreground', crit);
+    fuelHit(e, d, tier);
     addCombo();
     gemProcs(e);
     if (uniq('mitts') && random() < 0.15) {
@@ -2354,7 +2401,7 @@ function strike(e, mult = 1, extra = 0, dx = 0, dy = 0, opts = {}) {
   }
 }
 
-function comboMult() { return 1 + Math.min(0.3, Math.floor(combo.n / 5) * 0.06); }
+function comboMult() { return 1; }   // heat, not mashing, makes blows hit harder
 
 function addCombo() {
   const before = comboMult();
@@ -3809,7 +3856,9 @@ function lichShroud() {
   const b = enemies?.find(e => e.kind === 'lich' && e.hp > 0);
   return b && !(b.breakT > 0) ? (b.phase2 ? 3 : 2) : 0;
 }
-const sight = () => Math.max(3, 6 + (has('lantern') ? 2 : 0) - lichShroud());
+const sight = () => Math.max(3, 6 + (has('lantern') ? 2 : 0) - lichShroud() + heatSight);
+// Holding the blade in the flame starves the light (magnesium is the exception: it blazes).
+let heatSight = 0, heatingNow = false, heatDim = 0;
 
 // ---------- height: platforms one level up, pits one level down, joined by stair tiles ----------
 const LH = 0.5;
@@ -3884,7 +3933,7 @@ function pickKind() {
 }
 
 function spawnEnemy(kind, x, y) {
-  const k = KINDS[kind], scale = 1 + 0.2 * (floorNo - 1);
+  const k = KINDS[kind], scale = (1 + 0.2 * (floorNo - 1)) * 1.4;   // fights last longer: fewer one-hit kills
   const hp = Math.round(k.hp * scale);
   enemies.push({ kind, x, y, hp, maxHp: hp, dmg: k.dmg + Math.floor((floorNo - 1) / 2), stun: 0, windup: null, aim: null, awake: false, cd: 0.2, bleed: 0, bleedTick: 0, face: 0 });
 }
@@ -4737,11 +4786,31 @@ const ATTACK_SPEED = { '1H_Melee_Attack_Stab': 2.4, '2H_Melee_Attack_Chop': 2, '
 function bump(obj, dx, dy, move = null) {
   obj.userData.bump = { dx, dy, t: 0 };
   const name = move ?? (obj.userData.attacks ? anyOf(obj.userData.attacks) : obj.userData.attack ?? '1H_Melee_Attack_Chop');
-  anim(obj, name, ATTACK_SPEED[name] ?? 1.8);
+  anim(obj, name, (ATTACK_SPEED[name] ?? 1.8) / (obj === playerMesh ? PACE.dur : 1));
   if (obj.userData.attack !== '1H_Ranged_Shoot') sfx('swing', 0.4, obj === playerMesh ? 1 : 0.85);
 }
 
 // ---------- hud & pickups ----------
+// Heat bar, every frame: fill and colour by heat and the blade's salt, plus what the torch is burning.
+let heatHudKey = '';
+function heatHud() {
+  if (!P) return;
+  const h = P.heat ?? 0, t = heatTier(h), F = FUELS[bladeFuel()], T = FUELS[fuelOf()];
+  const fill = $('heatfill');
+  fill.style.width = `${h}%`;
+  fill.style.background = t === 3 ? '#fff' : `var(--${F.color})`;
+  fill.style.boxShadow = `0 0 ${4 + h / 8}px var(--${F.color})`;
+  const left = fuelOf() === 'pitch' ? '' : ` ×${P.fuels[fuelOf()] ?? 0}`;
+  const key = `${Math.round(h)}|${t}|${bladeFuel()}|${fuelOf()}|${left}|${heatingNow}`;
+  if (key === heatHudKey) return;
+  heatHudKey = key;
+  $('heattext').innerHTML = `<b style="color:var(--${t === 0 ? 'muted' : F.color})">${HEAT_NAMES[t]}</b> ${F.name.toLowerCase()} ${Math.round(h)}% · ×${heatMult().toFixed(2)} dmg${t >= 2 ? ` · ${F.short}` : ''}`;
+  $('skH').classList.toggle('heating', heatingNow);
+  $('skH').querySelector('span').textContent = heatingNow ? 'heating…' : 'hold';
+  $('skF').querySelector('b').innerHTML = `T <span style="color:var(--${T.color})">${T.name}</span>`;
+  $('skF').querySelector(':scope > span').textContent = fuelOf() === 'pitch' ? 'plain' : `${P.fuels[fuelOf()] ?? 0} left`;
+}
+
 function updateHud() {
   score = gold + goldSpent + kills * 10 + (floorNo - 1) * 100;
   $('floorno').textContent = `FLOOR ${floorNo}`;
@@ -4749,7 +4818,7 @@ function updateHud() {
   $('hptext').textContent = `${Math.max(0, P.hp)} / ${P.maxHp}`;
   $('potions').textContent = P.potions;
   $('gold').textContent = gold;
-  $('atk').textContent = `${S.min + S.flat}-${S.max + S.flat}`;
+  $('atk').textContent = `${S.min + S.flat}-${S.max + S.flat} (×heat)`;
   $('arm').textContent = `${Math.round(armorRed() * 100)}%`;
   const wBase = P.gear.weapon?.base ?? 'none', st = STYLES[wBase] ?? STYLES.none;
   $('style').textContent = `${P.gear.weapon ? wBase : 'Unarmed'} · ${st.name}: ${st.short}`;
@@ -5005,6 +5074,7 @@ function pickup() {
       item.taken = true;
       choice = rollGems(item.vault ? 0.3 : 0);
       if (item.vault) choice.opts[0].q = 1;
+      { const k = SALTS[int(SALTS.length)]; grantSalt(k, item.vault ? 3 : 1 + int(2), 'Tucked in the chest:'); }
       msg('The chest creaks open. Choose a gem.');
       anim(playerMesh, 'Interact', 2);
       burst(P.x, 0.6, P.y, 'yellow', 30, 2.5, -3);
@@ -5317,20 +5387,143 @@ function weaponStyle() {
   return { base, ...st, reach: st.reach + extraReach };
 }
 
+// ---------- the torch heats the blade ----------
+const fuelOf = () => FUELS[P.fuel] ? P.fuel : 'pitch';
+const bladeFuel = () => FUELS[P.heatFuel] ? P.heatFuel : 'pitch';
+
+function updateHeat(dt, heating) {
+  const was = heatTier(P.heat);
+  if (heating) {
+    if (!heatingNow) {
+      // Starting a heating: a salt costs one pinch, unless the blade already carries it.
+      const f = fuelOf();
+      if (f !== 'pitch' && !(bladeFuel() === f && P.heat > 5)) {
+        if ((P.fuels[f] ?? 0) <= 0) { P.fuel = 'pitch'; msg(`Out of ${FUELS[f].name}. The torch burns plain pitch.`); }
+        else { P.fuels[f]--; popup(P.x, P.y, `-1 ${FUELS[f].name}`, FUELS[f].color, 2.1); }
+      }
+      if (bladeFuel() !== fuelOf() && P.heat > 5) popup(P.x, P.y, `${FUELS[fuelOf()].name} takes the blade`, FUELS[fuelOf()].color, 2.4);
+      P.heatFuel = fuelOf();
+      sound(110, 0.35, 'sawtooth', 70, 0.035);
+    }
+    P.heat = Math.min(100, P.heat + HEAT.rate * dt);
+    P.hissT = (P.hissT ?? 0) - dt;
+    if (P.hissT <= 0) { P.hissT = 0.22; noise(0.18, 0.025 + P.heat / 4000, 1800 + P.heat * 30); }
+  } else {
+    let drain = HEAT.drain * dt;
+    if (wading(P) && P.heat > 0) {
+      drain *= 9;
+      if (clock > (P.quenchT ?? 0)) { P.quenchT = clock + 1.2; popup(P.x, P.y, 'quenched', 'cyan', 1.8); noise(0.3, 0.12, 5000); }
+    }
+    P.heat = Math.max(0, P.heat - drain);
+  }
+  heatingNow = heating;
+  const sNew = heating ? (P.heatFuel === 'magnesium' ? 1 : -2) : 0;
+  if (sNew !== heatSight) { heatSight = sNew; computeVisible(); refreshFog(); }
+  const now = heatTier(P.heat);
+  if (now > was) {
+    const F = FUELS[bladeFuel()];
+    popup(P.x, P.y, HEAT_NAMES[now], now === 3 ? 'yellow' : F.color, 2.4);
+    sound(300 + now * 160, 0.12, 'triangle', 600 + now * 220, 0.05);
+  } else if (now < was && now <= 1 && was >= 2) popup(P.x, P.y, 'blade cooling', 'muted', 2.2);
+}
+
+function cycleFuel() {
+  const have = FUEL_ORDER.filter(k => k === 'pitch' || (P.fuels[k] ?? 0) > 0 || (k === bladeFuel() && P.heat > 5));
+  const i = have.indexOf(fuelOf());
+  P.fuel = have[(i + 1) % have.length];
+  const F = FUELS[P.fuel];
+  msg(`${F.name}${P.fuel === 'pitch' ? '' : ` (${P.fuels[P.fuel] ?? 0} left)`}: ${F.text}`);
+  popup(P.x, P.y, F.name, F.color, 2.2);
+  sound(520, 0.06, 'triangle', 780, 0.04);
+  if (have.length === 1) msg('Only pitch in the torch. Chests and the stairs down hold other salts.');
+  updateHud();
+}
+
+function grantSalt(k, n, why) {
+  P.fuels[k] = (P.fuels[k] ?? 0) + n;
+  popup(P.x, P.y, `+${n} ${FUELS[k].name}`, FUELS[k].color, 2.4);
+  msg(`${why} ${n} ${n === 1 ? 'pinch' : 'pinches'} of ${FUELS[k].name.toLowerCase()} salts. ${FUELS[k].text}`);
+}
+
+// What a hot blade does when it lands, by the salt it was heated in.
+function fuelHit(e, d, tier) {
+  if (e.hp <= 0 || tier < 2) return;
+  const k = bladeFuel(), boss = KINDS[e.kind].boss, white = tier === 3;
+  if (k === 'pitch') {
+    if (white || random() < 0.5) applyFx(e, ['burn'], P.x, P.y);
+  } else if (k === 'copper') {
+    e.corrode = Math.min(3, (clock < (e.corrodeUntil ?? 0) ? e.corrode ?? 0 : 0) + (white ? 2 : 1));
+    e.corrodeUntil = clock + 7;
+    popup(e.x, e.y, `corroded ×${e.corrode}`, 'green', 2.2);
+    burst(e.x, 0.8, e.y, 'green', 10, 1.6, -2);
+  } else if (k === 'magnesium') {
+    e.stun = Math.max(e.stun, boss ? 0.35 : white ? 1.5 : 0.8); if (!boss) { e.windup = null; e.aim = null; }
+    lightFlash(e.x, e.y, '#ffffff', white ? 60 : 35, 0.2);
+    flashLevel = Math.max(flashLevel, white ? 0.25 : 0.12);
+    popup(e.x, e.y, 'dazzled', 'foreground', 2.2);
+  } else if (k === 'strontium') {
+    applyFx(e, ['burn'], P.x, P.y);
+    if (e.hp > 0) { e.burn = Math.max(e.burn, white ? 6 : 4.5); e.burnHot = 2; e.lastFireT = clock + e.burn; }
+  } else if (k === 'sodium') {
+    const splash = Math.max(1, Math.round(d * 0.5)), r = white ? 2.0 : 1.5;
+    for (const o of enemies) {
+      if (o === e || o.hp <= 0 || Math.hypot(o.x - e.x, o.y - e.y) > r + KINDS[o.kind].r) continue;
+      if (KINDS[o.kind].boss && !arena?.locked) continue;
+      attackEnemy(o, splash, 'yellow');
+    }
+    elemBurst('fire', e.x, e.y, white ? 0.9 : 0.6);
+    lightFlash(e.x, e.y, 'yellow', 40, 0.25);
+    noise(0.12, 0.18, 2600);
+  }
+}
+
+// Every frame: the blade glows its salt's colour by heat, the torch flame takes the salt's colour,
+// and while you heat, the light shrinks (or blazes, for magnesium) and fire pours from torch to blade.
+const _heatC = new THREE.Color(), _tipV = new THREE.Vector3();
+let flameBase = null;
+function heatVisuals(dt, flameAt) {
+  const h = (P?.heat ?? 0) / 100, F = FUELS[bladeFuel()], T = FUELS[fuelOf()];
+  heatDim = THREE.MathUtils.damp(heatDim, heatingNow ? 1 : 0, 6, dt);
+  const mats = playerHand?.userData.heatMats ?? [];
+  _heatC.set(F.flame).lerp(new THREE.Color('#ffffff'), Math.max(0, h - 0.85) * 3);
+  for (const m of mats) { m.emissive.copy(_heatC); m.emissiveIntensity = h * h * (DARK ? 2.4 : 1.6); }
+  if (M.heroFlameOuter) {
+    flameBase ??= { mid: M.heroFlameOuter.uniforms.uMid.value.clone(), tip: M.heroFlameOuter.uniforms.uTip.value.clone(), cmid: M.heroFlameCore.uniforms.uMid.value.clone() };
+    const k = fuelOf() === 'pitch' ? 0 : 0.8;
+    M.heroFlameOuter.uniforms.uMid.value.copy(flameBase.mid).lerp(_heatC.set(T.flame), k);
+    M.heroFlameOuter.uniforms.uTip.value.copy(flameBase.tip).lerp(_heatC.set(T.flame), k);
+    M.heroFlameCore.uniforms.uMid.value.copy(flameBase.cmid).lerp(_heatC.set(T.flame), k * 0.6);
+  }
+  torchLight.color.set(mix('orange', 'yellow', 0.4)).lerp(_heatC.set(T.flame), fuelOf() === 'pitch' ? 0 : 0.55);
+  const mg = P?.heatFuel === 'magnesium';
+  torchLight.intensity *= mg ? 1 + 0.8 * heatDim : 1 - 0.6 * heatDim;
+  torchLight.distance = Math.max(4, torchLight.distance + (mg ? 3 : -5) * heatDim);
+  const tip = playerHand?.userData.heatTip;
+  if (!tip || state !== 'playing') return;
+  tip.obj.updateMatrixWorld(true);
+  _tipV.copy(tip.tip).multiplyScalar(0.8).applyMatrix4(tip.obj.matrixWorld);
+  if (heatingNow && Math.random() < dt * 40) {
+    emit(flameAt.x, flameAt.y + 0.1, flameAt.z, (_tipV.x - flameAt.x) * 3, (_tipV.y - flameAt.y) * 3 + 0.4, (_tipV.z - flameAt.z) * 3, T.flame, 0.35, 0, 0.07, 2.0, 1.2);
+  }
+  if (h > 0.6 && Math.random() < dt * (h - 0.5) * 30) {
+    emit(_tipV.x + rnd(0.05), _tipV.y, _tipV.z + rnd(0.05), rnd(0.3), 0.6 + Math.random(), rnd(0.3), F.flame, 0.5, -0.5, 0.05, 2.5, 1.5);
+  }
+}
+
 function startAttack(aimAngle) {
   // Pressed too early? Remember it briefly so mashing flows into a clean chain.
-  if (P.attackCd > 0 || P.dodgeT > 0 || P.lungeT > 0 || P.swingT > 0) { P.queued = { aim: aimAngle, t: 0.28 }; return; }
+  if (P.attackCd > 0 || P.dodgeT > 0 || P.lungeT > 0 || P.swingT > 0) { P.queued = { aim: aimAngle, t: 0.12 }; return; }
   P.queued = null;
   const st = weaponStyle();
   P.chain = clock < (P.chainUntil ?? 0) ? ((P.chain ?? 0) + 1) % 3 : 0;
   const fin = P.chain === 2 && !st.ranged;
   P.finisher = fin;
   P.face = aimAngle;
-  P.swingT = st.dur * (fin ? 1.25 : 1);
+  P.swingT = st.dur * (fin ? 1.25 : 1) * PACE.dur;
   P.swingElapsed = 0;
   P.swingHit = false;
   P.swingAngle = aimAngle;
-  P.attackCd = st.cd * (fin ? 1.45 : 0.9);
+  P.attackCd = st.cd * (fin ? 1.45 : 0.9) * PACE.cd;
   P.chainUntil = clock + P.attackCd + 0.5;
   timePulse = Math.max(timePulse, P.swingT + 0.08);
   bump(playerMesh, Math.sin(aimAngle), Math.cos(aimAngle));
@@ -5562,6 +5755,7 @@ function descend() {
   layoutLevel();
   computeVisible(); refreshFog(); refreshMarkers(); refreshLights();
   msg(`You descend to floor ${floorNo}.${heal ? ` Rest restores ${heal} health.` : ''}`);
+  grantSalt(SALTS[int(SALTS.length)], 1, 'On the landing you find');
   if (themeOf(floorNo) !== themeOf(floorNo - 1)) {
     const card = $('bosscard');
     card.querySelector('h1').textContent = theme().name.toUpperCase();
@@ -5738,7 +5932,7 @@ function updateEnemies(wdt) {
     }
     if (e.burn > 0) {
       e.burn -= wdt; e.burnTick = (e.burnTick ?? 0.5) - wdt;
-      if (e.burnTick <= 0) { e.burnTick = 0.5; dotHit(e, 1 + Math.floor(floorNo / 5), 'red'); if (e.hp <= 0) continue; }
+      if (e.burnTick <= 0) { e.burnTick = 0.5; dotHit(e, (1 + Math.floor(floorNo / 5)) * (e.burnHot ?? 1), 'red'); if (e.hp <= 0) continue; }
     }
     if (e.poison > 0) {
       e.poison -= wdt; e.poisonTick = (e.poisonTick ?? 1) - wdt;
@@ -7030,7 +7224,7 @@ function save() {
     decor: decor.map(({ kind, x, y, dx, dy, rot, soft }) => ({ kind, x, y, dx, dy, rot, soft })),
     items: items.filter(i => !(i.kind === 'gear' && i.taken)).map(({ kind, x, y, taken, gear, vault, uses }) => ({ kind, x, y, taken, gear, vault, uses })),
     enemies: enemies.filter(e => e.hp > 0).map(({ kind, x, y, hp, maxHp, dmg, stun, awake, bleed, minion, phase2, elite, ename, guard }) => ({ kind, x, y, hp, maxHp, dmg, stun, awake, bleed, minion, phase2, elite, ename, guard })),
-    P: { x: P.x, y: P.y, hp: P.hp, maxHp: P.maxHp, baseHp: P.baseHp, potions: P.potions, cd: P.cd, relics: P.relics, phoenixUsed: P.phoenixUsed, face: P.face, curse: P.curse, gear: P.gear, gems: P.gems, spellCd: P.spellCd },
+    P: { x: P.x, y: P.y, hp: P.hp, maxHp: P.maxHp, baseHp: P.baseHp, potions: P.potions, cd: P.cd, relics: P.relics, phoenixUsed: P.phoenixUsed, face: P.face, curse: P.curse, gear: P.gear, gems: P.gems, spellCd: P.spellCd, heat: P.heat, fuel: P.fuel, heatFuel: P.heatFuel, fuels: P.fuels },
   });
 }
 
@@ -7063,6 +7257,7 @@ function restore(s) {
     for (const k of JEWELRY) if (P.gear[k]) P.gear[k].gems ??= [];
     P.gems ??= [];
     P.spellCd ??= [0, 0];
+    P.heat ??= 40; P.fuel ??= 'pitch'; P.heatFuel ??= 'pitch'; P.fuels ??= { copper: 2, magnesium: 1 };
     P.baseHp ??= P.maxHp;
     P.curse ??= 0;
     items = items.filter(i => i.kind !== 'gear' || i.gear?.s);
@@ -7074,6 +7269,7 @@ function newRun() {
   floorNo = FORCE_FLOOR || 1; runTime = 0; gold = 0; goldSpent = 0; kills = 0; choice = null; logLines = [];
   P = {
     x: 0, y: 0, hp: 24, maxHp: 24, baseHp: 24, potions: 1, cd: [0, 0, 0], spellCd: [0, 0], gems: [], relics: [], phoenixUsed: false, face: 0, curse: 0,
+    heat: 40, fuel: 'pitch', heatFuel: 'pitch', fuels: { copper: 2, magnesium: 1 },
     gear: starterGear(), attackCd: 0, swingT: 0, swingElapsed: 0, swingHit: false, swingAngle: 0,
     dodgeT: 0, dodgeCd: 0, dodgeDx: 0, dodgeDy: 0, lungeT: 0, lungeDx: 0, lungeDy: 0, lungeHit: null, invuln: 0, stepT: 0, curseTick: 1.5,
   };
@@ -7081,12 +7277,12 @@ function newRun() {
   hzSeen = new Set();
   flushCoins();
   generate();
-  logLines.push('Time moves when you move. WASD to move, Space/Click to attack, Shift to roll.');
+  logLines.push('Hold R to heat your blade in the torch. T changes fuel. Space/Click attacks, Shift rolls.');
 }
 
 function reset() {
   clearSpells();
-  dead = false; shake = 0; flashLevel = 0; worldScale = 0.08; timePulse = 0; hitStop = 0; bulletTime = 0; combo.n = 0; combo.t = 0; shocks.length = 0; shroudWas = 0;
+  dead = false; shake = 0; flashLevel = 0; worldScale = 1; timePulse = 0; hitStop = 0; bulletTime = 0; combo.n = 0; combo.t = 0; shocks.length = 0; shroudWas = 0;
   clearBossHazards();
   playerTileX = -99; playerTileY = -99; saveTimer = 0; hudTimer = 0;
   slashFx.t = 0; if (slashMesh) slashMesh.visible = false;
@@ -7140,6 +7336,11 @@ function update(dt) {
   if (mx && my) { mx *= Math.SQRT1_2; my *= Math.SQRT1_2; }
 
   clock += dt;
+  // The torch: hold to heat the blade. You plant your feet and can't swing while you do.
+  if (wasPressed('fuel')) cycleFuel();
+  const heating = isHeld('heat') && P.swingT <= 0 && P.dodgeT <= 0 && P.lungeT <= 0 && !P.spellDash;
+  updateHeat(dt, heating);
+  if (heating) { mx = 0; my = 0; P.queued = null; }
   // Discrete player actions
   if (wasPressed('dodge') || wasClicked(2)) startDodge(mx, my);
   if (wasPressed('skill1')) doLunge(mx, my);
@@ -7157,7 +7358,8 @@ function update(dt) {
   }
 
   const clicked = wasClicked(0);
-  if (wasPressed('action') || clicked) {
+  if (heating) { /* hands busy at the flame */ }
+  else if (wasPressed('action') || clicked) {
     let aim = P.face;
     if (clicked) {
       const p = pickPlane(0);
@@ -7180,7 +7382,7 @@ function update(dt) {
   } else if (P.queued) {
     P.queued.t -= dt;
     if (P.queued.t <= 0) P.queued = null;
-    else if (P.attackCd <= 0 && P.swingT <= 0 && P.dodgeT <= 0 && P.lungeT <= 0) startAttack(P.queued.aim);
+    else if (!heating && P.attackCd <= 0 && P.swingT <= 0 && P.dodgeT <= 0 && P.lungeT <= 0) startAttack(P.queued.aim);
   }
 
   // Hitstop: the whole world holds its breath for a few frames when a blow lands.
@@ -7195,16 +7397,14 @@ function update(dt) {
   P.riposte = Math.max(0, (P.riposte ?? 0) - dt);
   if (combo.t > 0) { combo.t -= Math.max(wdtPrev, dt * 0.3); if (combo.t <= 0) breakCombo(); }
 
-  // Superhot time flow: full speed while moving or acting, 8% slow-mo when still.
+  // Time runs at full speed. Only a perfect dodge still bends it, briefly.
   const moving = mx !== 0 || my !== 0;
-  const channeling = !!P.spellDash || spells.some(s => s.type === 'cone' || s.type === 'chain');
-  const acting = moving || P.swingT > 0 || P.dodgeT > 0 || P.lungeT > 0 || timePulse > 0 || channeling;
-  const target = bulletTime > 0 ? 0.06 : acting ? 1.0 : 0.08;
-  worldScale = THREE.MathUtils.damp(worldScale, target, bulletTime > 0 ? 30 : acting ? 24 : 14, dt);
+  const target = bulletTime > 0 ? 0.06 : 1.0;
+  worldScale = THREE.MathUtils.damp(worldScale, target, bulletTime > 0 ? 30 : 12, dt);
   const wdt = dt * worldScale;
   wdtPrev = wdt;
   timePulse = Math.max(0, timePulse - dt);
-  if (acting) runTime += wdt; // seconds of in-world time this run
+  runTime += wdt; // seconds of in-world time this run
 
   // Player timers & movement
   P.invuln = Math.max(0, (P.invuln ?? 0) - dt);
@@ -7253,7 +7453,7 @@ function update(dt) {
     P.dodgeT = Math.max(0, P.dodgeT - dt);
     moveCircle(P, P.dodgeDx * 8.4 * dt, P.dodgeDy * 8.4 * dt, 0.26, true);
   } else if (moving) {
-    const speed = (P.swingT > 0 ? 2.8 : 4.6) * (S.moveMul ?? 1) * ((P.chill ?? 0) > 0 ? 0.76 : 1) * (wading(P) ? 0.78 : 1);
+    const speed = (P.swingT > 0 ? 2.8 / PACE.move : 4.3) * (S.moveMul ?? 1) * ((P.chill ?? 0) > 0 ? 0.76 : 1) * (wading(P) ? 0.78 : 1);
     moveCircle(P, mx * speed * dt, my * speed * dt, 0.28, true);
     // Gentle doorway corner-assist so 1-tile corridors never snag.
     if (mx && !my && isFloor(Math.round(P.x + Math.sign(mx) * 0.55), Math.round(P.y))) {
@@ -7272,7 +7472,7 @@ function update(dt) {
   if (P.swingT > 0) {
     P.swingT = Math.max(0, P.swingT - dt);
     P.swingElapsed += dt;
-    if (!P.swingHit && P.swingElapsed >= weaponStyle().hitAt) {
+    if (!P.swingHit && P.swingElapsed >= weaponStyle().hitAt * PACE.windup) {
       P.swingHit = true;
       performPlayerHit();
     }
@@ -7535,6 +7735,8 @@ function draw(dt) {
   const flick = 0.88 + Math.sin(t * 9.1) * 0.06 + Math.sin(t * 23.7) * 0.04 + Math.sin(t * 3.3) * 0.03;
   torchLight.intensity = (ART.ready ? (DARK ? 26 : 16) : (DARK ? 42 : 26)) * flick + flareBoost;
   torchLight.distance = Math.max(6, 14 + (has('lantern') ? 3 : 0) - lichShroud() * 2.2) + flareBoost / 20;
+  heatVisuals(dt, _v);
+  heatHud();
   {
     const windSpd = Math.hypot(HERO_WIND.value.x, HERO_WIND.value.y);
     let tn = wdt * (14 + windSpd * 34 + Math.min(28, flareBoost * 0.25));
