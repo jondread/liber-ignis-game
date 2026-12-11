@@ -3446,8 +3446,101 @@ Object.assign(FLOOR_DECOR, {
 // How far furniture set against a wall is pushed toward it, so bookcases sit flush instead of mid-tile.
 const WALL_PUSH = { bookcaseA: 0.42, bookcaseB: 0.4, bookcaseS: 0.4, shelvesDeco: 0.34, bunk: 0.04, bedA: 0.04, bedB: 0.04, bench: 0.28,
   crateDeco: 0.2, tableSmallA: 0.22, tableSmallC: 0.22, barrelSmall: 0.24, bucket: 0.26, kegDeco: 0.18, trunkLarge: 0.16 };
+// ---------- hand-made rooms ----------
+// Each room is a grid of the floor inside its walls, one character per tile, read left to right, top to bottom.
+// The generator reserves a box exactly this size (turned and mirrored at random), carves it, links it with
+// corridors, then stamps everything below. Furniture never seals the level off: a piece that would is skipped.
+//   .  floor                      #  solid rock (keep these rare: corridors may cut through them)
+//   furniture that blocks:        B  bookcase against the wall     H  free-standing bookcase, long side left-right
+//     K  shelves against the wall  T  worktable with food           t  small table      Q  reading desk with candles
+//     =  banquet table, left-right R  round table                   b  bunk bed against the wall   d  single bed against the wall
+//     L  footlocker against wall   x  crates and boxes              r  barrel or keg    u  water bucket
+//     P  training post             -  fence, left-right             :  fence, up-down   O  stone column
+//   walk-through pieces:          n  bench (faces down)           m  bench (faces up)  h  chair (faces the nearest table)
+//     o  stool                     c  candles                       k  books on the floor
+//   hung on the nearest wall:     *  sconce (to relight)           W  sword and shield  F  banner   Y  wall shelf
+//   pickups and the like:         f  food   j  salt jar   J  rare salt jar   p  torn page   g  gold   w  weapon   a  armour
+//     ~  water                     !  powder keg                    e  a foe            s  a skeleton
+// themes: how likely the room is on each depth (missing = never). type: the room kind for floors, walls and flavour text.
+const PREFABS = {
+  kitchen: { name: "The Lamplighters' Kitchen", type: 'kitchen', themes: { 'The Old Halls': 1, 'The Flooded Cellars': 1.2, 'The Barracks': 1 }, grid: `
+K K u ~ ~ x r r .
+* . . ~ . . . . .
+t . T . . T . . t
+t . . f . . . . t
+. . o . . . o . *
+. r x . j . . x x` },
+  dining: { name: 'The Long Table', type: 'feast', themes: { 'The Old Halls': 1, 'The Barracks': 1.4 }, grid: `
+F . . . * . . . . F
+. o R . . . . R o .
+. n n n n n n n n .
+h = = = = = = = = h
+. m m m m m m m m .
+. . . . f . . g . .
+r . . . . * . . . r` },
+  sparring: { name: 'The Sparring Hall', type: 'sparring', themes: { 'The Barracks': 1.6, 'The Old Halls': 0.6 }, grid: `
+W . . . W . . . W
+. P - - . - - P .
+. : . . . . . : .
+* . . s . s . . *
+. : . . . . . : .
+. P - - . - - P .
+n . . w . . . . n` },
+  dormitory: { name: 'The Dormitory', type: 'barracks', themes: { 'The Barracks': 1.5, 'The Old Halls': 0.5 }, grid: `
+b . b . W . b . b
+L . L . . . L . L
+. . . . . . . . .
+* . . o t o . . *
+. . . . . . . . .
+b . b . a . b . b` },
+  archive: { name: "The Lamplighters' Archive", type: 'library', themes: { 'The Old Halls': 1.2, 'The Barracks': 0.6, 'The Ossuary': 0.8 }, grid: `
+B B B B . B B B B
+. . . . . . . . .
+. H H . c . H H .
+* . . . Q . . . *
+. H H . p . H H .
+. . . . . . . . .
+B B o . . . o B B` },
+  study: { name: "The Alchemist's Study", type: 'alchemy', themes: { 'The Old Halls': 0.8, 'The Flooded Cellars': 1, 'The Ossuary': 1 }, grid: `
+K K . u ~ . K K
+. . . . ~ . . .
+r . t . . t . j
+* . . j . . . *
+. o . . . . J .
+x . c . . c . r` },
+  chapel: { name: 'The Flooded Chapel', type: 'chapel', themes: { 'The Flooded Cellars': 1.6, 'The Ossuary': 0.8, 'The Old Halls': 0.4 }, grid: `
+O . . . * . . . O
+. . c . . . c . .
+. . ~ ~ ~ ~ ~ . .
+* . ~ ~ ~ ~ ~ . *
+. . ~ ~ ~ ~ ~ . .
+. . c . e . c . .
+O . . . J . . . O` },
+  stores: { name: 'The Undercroft Stores', type: 'storeroom', themes: { 'The Flooded Cellars': 1.4, 'The Old Halls': 0.8, 'The Barracks': 0.6 }, grid: `
+x x . x x . x x
+* . . . . . . .
+x . x x . x x .
+. . . . j . . .
+. x x . ! x . x
+r . . . . . . r` },
+};
+for (const P of Object.values(PREFABS)) P.rows = P.grid.trim().split('\n').map(l => l.trim().split(/\s+/));
+// A copy of a prefab turned by q quarter turns (and mirrored), with the matrix that maps its directions.
+function prefabVariant(P, q, flip) {
+  let rows = P.rows.map(r => r.slice()), m = [1, 0, 0, 1];      // [a, b, c, d]: x' = a x + b y, y' = c x + d y
+  if (flip) { rows = rows.map(r => r.reverse()); m = [-1, 0, 0, 1]; }
+  for (let k = 0; k < q; k++) {                                    // a clockwise quarter turn: (x, y) -> (-y, x)
+    const h = rows.length, w = rows[0].length;
+    rows = Array.from({ length: w }, (_, y) => Array.from({ length: h }, (_, x) => rows[h - 1 - x][y]));
+    m = [-m[2], -m[3], m[0], m[1]];
+  }
+  return { key: Object.keys(PREFABS).find(k => PREFABS[k] === P), P, rows, w: rows[0].length, h: rows.length, m };
+}
+const FORCE_ROOM = (location.hash.match(/room=(\w+)/) ?? [])[1];
+
 // A line when you first walk into each kind of room on a floor.
 const ROOM_FLAVOR = {
+  chapel: 'A flooded chapel. The water is still, and very cold.',
   kitchen: 'An old kitchen. Salt on the boards, and something left on the plates.',
   feast: 'A dining hall. The places are still set, as if the order only just left the table.',
   sparring: 'A sparring hall. The posts are scarred, and something here is still practising.',
@@ -3495,15 +3588,15 @@ const THEMES = [
 const themeOf = n => THEMES[Math.floor((n - 1) / 5) % THEMES.length];
 const theme = () => themeOf(floorNo);
 // Room types: each room on a floor gets one; it decides its floor, walls and furnishings.
-const ZONES = ['hall', 'plain', 'pillared', 'library', 'storeroom', 'ruined', 'barracks', 'feast', 'vault', 'trap', 'arena', 'shrine', 'kitchen', 'sparring', 'alchemy'];
+const ZONES = ['hall', 'plain', 'pillared', 'library', 'storeroom', 'ruined', 'barracks', 'feast', 'vault', 'trap', 'arena', 'shrine', 'kitchen', 'sparring', 'alchemy', 'chapel'];
 const ROOM_FLOORS = {
   pillared: { floorLarge: 1 }, library: { woodSD: 1 }, ruined: { dirtRocky: 2, dirtA: 1, dirtWeeds: 1 },
   feast: { floorLarge: 1 }, vault: { floor: 5, floorDecorated: 1 }, arena: { floor: 6, floorDecorated: 1, floorBroken: 1 },
   shrine: { floorDecorated: 2, floorLarge: 2 },
-  kitchen: { floor: 5, floorBroken: 1 }, sparring: { woodL: 1 }, alchemy: { floorDecorated: 1, floor: 2 }, barracks: { woodS: 1 },
+  kitchen: { floor: 5, floorBroken: 1 }, sparring: { woodL: 1 }, alchemy: { floor: 6, floorDecorated: 1 }, barracks: { woodS: 1 }, chapel: { floorLarge: 1 },
 };
 const ROOM_WALLS = { ruined: { wallBroken: 3, wallScaffold: 2, wallCracked: 2, wall: 2 }, library: { wallShelves: 3, wall: 2 }, vault: { wallArched: 2, wall: 2, wallGated: 1 }, shrine: { wallArched: 3, wallWindow: 1, wall: 2 },
-  kitchen: { wallShelves: 2, wall: 3, wallCracked: 1 }, alchemy: { wallShelves: 3, wallArched: 1, wall: 2 }, sparring: { wall: 3, wallPillar: 2, wallWindowOpen: 1 } };
+  kitchen: { wallShelves: 2, wall: 3, wallCracked: 1 }, alchemy: { wallShelves: 3, wallArched: 1, wall: 2 }, sparring: { wall: 3, wallPillar: 2, wallWindowOpen: 1 }, chapel: { wallArched: 3, wall: 2, wallWindow: 1 } };
 function pickW(w, r) {
   let sum = 0;
   for (const k in w) sum += w[k];
@@ -3986,9 +4079,9 @@ function generate() {
     const sy = (H >> 1) - 1 + int(3) - 1;
     spine = { x: 2, y: sy, w: W - 4, h: 3, shape: 'rect', spine: true };
   }
-  const placeRoom = () => {
+  const placeRoom = (fw, fh) => {
     for (let t = 0; t < 400; t++) {
-      const w = rint(L.w), h = rint(L.h);
+      const w = fw ?? rint(L.w), h = fh ?? rint(L.h);
       const x = 1 + int(W - w - 2);
       let y = 1 + int(H - h - 2);
       if (spine) {                                       // above or below the hall, never across it
@@ -4000,10 +4093,26 @@ function generate() {
       if (w < 5 || h < 5) { delete shapes.L; delete shapes.cross; delete shapes.octo; }
       if (w < 6 || h < 6) delete shapes.island;
       if (!Object.keys(shapes).length) shapes.rect = 1;
+      if (fw) return { x, y, w, h, shape: 'prefab' };
       return { x, y, w, h, shape: pickW(shapes, random()) };
     }
     return null;
   };
+  // The first room is the start. Then the hand-made rooms claim their space, then the rest fill in.
+  while (rooms.length < 1 + (bossFloor ? 1 : 0)) { const r = placeRoom(); if (!r) break; rooms.push(r); }
+  {
+    const pool = Object.values(PREFABS).filter(P => P.themes[T.name] || PREFABS[FORCE_ROOM] === P);
+    const want = PREFABS[FORCE_ROOM] ? 1 : bossFloor ? int(2) : 2 + (random() < 0.5 ? 1 : 0);
+    for (let k = 0; k < want && pool.length; k++) {
+      const P = PREFABS[FORCE_ROOM] && k === 0 ? PREFABS[FORCE_ROOM] : pool[+pickW(Object.fromEntries(pool.map((P, i) => [i, P.themes[T.name] ?? 0.01])), random())];
+      pool.splice(pool.indexOf(P), 1);
+      for (let tries = 0; tries < 8; tries++) {
+        const v = prefabVariant(P, int(4), random() < 0.5);
+        const r = placeRoom(v.w, v.h);
+        if (r) { r.prefab = v; rooms.push(r); break; }
+      }
+    }
+  }
   while (rooms.length < L.count + (bossFloor ? 1 : 0)) { const r = placeRoom(); if (!r) break; rooms.push(r); }
 
   // Carve each room's shape inside its box.
@@ -4031,6 +4140,7 @@ function generate() {
       if (r.shape === 'blob') {
         return r.blobs.some(([bx, by, br]) => Math.hypot(i - bx, j - by) <= br);
       }
+      if (r.shape === 'prefab') return r.prefab.rows[j][i] !== '#';
       return true;
     };
     if (r.shape === 'L') r.cut = int(4);
@@ -4135,7 +4245,7 @@ function generate() {
   }
 
   const fromArena = r => Math.abs(r.cx - arenaRoom.cx) + Math.abs(r.cy - arenaRoom.cy);
-  const start = arenaRoom ? rooms.slice(1).filter(r => !r.spine).reduce((b, r) => fromArena(r) > fromArena(b) ? r : b) : rooms[0];
+  const start = arenaRoom ? rooms.slice(1).filter(r => !r.spine && !r.prefab).reduce((b, r) => fromArena(r) > fromArena(b) ? r : b, rooms.find(r => r !== arenaRoom && !r.spine)) : rooms[0];
   P.x = start.cx; P.y = start.cy;
   const d = bfs(P.x, P.y);
   let far = rooms.find(r => r !== start && !r.spine);
@@ -4146,25 +4256,28 @@ function generate() {
   const used = new Set([idx(P.x, P.y), idx(stairs.x, stairs.y)]);
   const others = rooms.filter(r => r !== start && r !== arenaRoom);
   let vaultRoom = null;
+  const reserved = new Set();   // tiles a hand-made room has plans for: random spawns keep off them
   for (const r of rooms) {
     r.cells = [];
     for (let y = r.y; y < r.y + r.h; y++) for (let x = r.x; x < r.x + r.w; x++) if (map[idx(x, y)] === 1) r.cells.push(idx(x, y));
     r.cellSet = new Set(r.cells);
+    if (r.prefab) r.prefab.rows.forEach((row, j) => row.forEach((c, i) => { if (c !== '.') reserved.add(idx(r.x + i, r.y + j)); }));
   }
   // Every floor past the first hides a vault, and every vault has its champion.
   if (floorNo >= 2 && !bossFloor) {
-    const c = others.filter(r => !r.spine && r.w >= 5 && r.h >= 5 && r.cells.length >= 16);
+    const c = others.filter(r => !r.spine && !r.prefab && r.w >= 5 && r.h >= 5 && r.cells.length >= 16);
     const pick = c.filter(r => r !== far);
     vaultRoom = (pick.length ? pick : c)[int((pick.length ? pick : c).length)] ?? null;
   }
   let shrineRoom = null;
   if (FORCE_SHRINE || (floorNo >= 2 && !bossFloor && (floorNo % 2 === 1 || random() < 0.55))) {
-    const sc = others.filter(r => !r.spine && r !== vaultRoom && r.cells.length >= 10);
+    const sc = others.filter(r => !r.spine && !r.prefab && r !== vaultRoom && r.cells.length >= 10);
     const pick = sc.filter(r => r !== far);
     shrineRoom = (pick.length ? pick : sc)[int((pick.length ? pick : sc).length)] ?? null;
   }
   for (const r of rooms) {
-    if (r === start || r.spine) r.type = 'plain';
+    if (r.prefab) r.type = r.prefab.P.type;
+    else if (r === start || r.spine) r.type = 'plain';
     else if (r === arenaRoom) r.type = 'arena';
     else if (r === vaultRoom) r.type = 'vault';
     else if (r === shrineRoom) r.type = 'shrine';
@@ -4199,7 +4312,7 @@ function generate() {
   };
   const pitOdds = { 'The Ossuary': 0.45, 'The Flooded Cellars': 0.3 }[T.name] ?? 0.15;
   for (const r of rooms) {
-    if (r === start || r === arenaRoom || r.spine || r.type === 'trap' || r.w < 5 || r.h < 5) continue;
+    if (r === start || r === arenaRoom || r.spine || r.prefab || r.type === 'trap' || r.w < 5 || r.h < 5) continue;
     if (random() < 0.38) {
       // Balcony: one wall's strip raised one level, stair in front of it pointing up.
       for (const side of [0, 1, 2, 3].sort(() => random() - 0.5)) {
@@ -4234,7 +4347,7 @@ function generate() {
   const spot = room => {
     for (let t = 0; t < 30; t++) {
       const i = room.cells[int(room.cells.length)];
-      if (i !== undefined && map[i] === 1 && !used.has(i) && !stairDir[i]) { used.add(i); return { x: i % W, y: (i / W) | 0 }; }
+      if (i !== undefined && map[i] === 1 && !used.has(i) && !stairDir[i] && !reserved.has(i)) { used.add(i); return { x: i % W, y: (i / W) | 0 }; }
     }
     return null;
   };
@@ -4304,7 +4417,7 @@ function generate() {
   decor = [];
   const reach = () => { let n = 0; for (const v of bfs(P.x, P.y)) if (v < 9999) n++; return n; };
   for (const r of rooms) for (const [x, y] of [[r.x, r.y], [r.x + r.w - 1, r.y], [r.x, r.y + r.h - 1], [r.x + r.w - 1, r.y + r.h - 1]]) {
-    if (random() < 0.5 || used.has(idx(x, y)) || map[idx(x, y)] !== 1 || stairDir[idx(x, y)]) continue;
+    if (r.prefab || random() < 0.5 || used.has(idx(x, y)) || map[idx(x, y)] !== 1 || stairDir[idx(x, y)]) continue;
     const before = reach();
     map[idx(x, y)] = 2;
     if (reach() !== before - 1) { map[idx(x, y)] = 1; continue; }
@@ -4368,8 +4481,77 @@ function generate() {
     return out;
   };
   const faceIn = (ox, oy) => Math.atan2(-ox, -oy);
+  prefabHaz = [];
+  // Stamp a hand-made room: every character becomes its piece, turned to match how the room was placed.
+  const stamp = r => {
+    const v = r.prefab, turn = rot => { const fx = Math.sin(rot), fy = Math.cos(rot); return Math.atan2(v.m[0] * fx + v.m[1] * fy, v.m[2] * fx + v.m[3] * fy); };
+    const wallDir = (x, y) => {
+      const ds = DIRS.filter(([dx, dy]) => !inb(x + dx, y + dy) || map[idx(x + dx, y + dy)] === 0);
+      if (!ds.length) return null;
+      return ds.sort(([ax, ay], [bx, by]) => (Math.hypot(x + bx - r.cx, y + by - r.cy) - Math.hypot(x + ax - r.cx, y + ay - r.cy)))[0];
+    };
+    const wallSet = (kind, x, y, hard = true) => { const d = wallDir(x, y); return d ? (hard ? block : soft)(kind, x, y, Math.atan2(-d[0], -d[1]), d) : (hard ? block : soft)(kind, x, y); };
+    const hang = (kind, x, y) => { const d = wallDir(x, y); return d && wallHang(kind, x + d[0], y + d[1], -d[0], -d[1]); };
+    const item = (x, y, it) => { const i = idx(x, y); if (map[i] !== 1 || stairDir[i] || used.has(i)) return; used.add(i); items.push({ x, y, taken: false, ...it }); };
+    const water = [];
+    const seq = { '=': 0, n: 0 };
+    v.rows.forEach((row, j) => row.forEach((c, i) => {
+      const x = r.x + i, y = r.y + j;
+      if (map[idx(x, y)] !== 1) return;
+      switch (c) {
+        case 'B': wallSet(['bookcaseA', 'bookcaseB', 'bookcaseS'][int(3)], x, y); break;
+        case 'K': wallSet('shelvesDeco', x, y); break;
+        case 'H': block(random() < 0.5 ? 'bookcaseA' : 'bookcaseB', x, y, turn(0)); break;
+        case 'T': block(random() < 0.5 ? 'tableMedFood' : 'tableMedClothFood', x, y, int(4) * Math.PI / 2); break;
+        case 't': wallDir(x, y) ? wallSet(['tableSmallA', 'tableSmallC'][int(2)], x, y) : block(['tableSmallA', 'tableSmallB', 'tableSmallC'][int(3)], x, y); break;
+        case 'Q': block('tableCandles', x, y); break;
+        case '=': block(seq['=']++ % 2 ? 'tableLongCloth' : 'tableLongClothFood', x, y, turn(Math.PI / 2)); break;
+        case 'R': block(random() < 0.5 ? 'tableRound' : 'tableRoundL', x, y); break;
+        case 'b': wallSet('bunk', x, y); break;
+        case 'd': wallSet(random() < 0.5 ? 'bedA' : 'bedB', x, y); break;
+        case 'L': wallSet('trunkLarge', x, y); break;
+        case 'x': block(['crates', 'crateDeco', 'boxSmallDeco', 'boxStacked', 'boxLarge'][int(5)], x, y, int(4) * Math.PI / 2); break;
+        case 'r': wallDir(x, y) ? wallSet(['barrelSmall', 'kegDeco'][int(2)], x, y) : block(['barrelSmall', 'barrelLarge', 'kegDeco'][int(3)], x, y); break;
+        case 'u': wallSet('bucket', x, y); break;
+        case 'P': block('post', x, y); break;
+        case '-': block('barrier', x, y, turn(0)); break;
+        case ':': block('barrier', x, y, turn(Math.PI / 2)); break;
+        case 'O': block(T.props.includes('column') ? 'column' : 'pillar', x, y); break;
+        case 'n': soft('bench', x, y, turn(0)); break;
+        case 'm': soft('bench', x, y, turn(Math.PI)); break;
+        case 'h': {
+          const nb = DIRS.find(([dx, dy]) => ['=', 'T', 'R', 't', 'Q'].includes(v.rows[j + dy]?.[i + dx]));
+          soft('chair', x, y, nb ? Math.atan2(nb[0], nb[1]) : int(4) * Math.PI / 2);
+          break;
+        }
+        case 'o': soft('stoolRound', x, y); break;
+        case 'c': soft(random() < 0.5 ? 'candles3' : 'candleThin', x, y); break;
+        case 'k': soft(random() < 0.5 ? 'bookBrown' : 'bookTan', x, y, random() * 6); break;
+        case '*': {
+          const d = wallDir(x, y);
+          if (d && !seen.has(idx(x + d[0], y + d[1]))) { seen.add(idx(x + d[0], y + d[1])); sconces.push({ x: x + d[0], y: y + d[1], dx: -d[0], dy: -d[1], lit: false }); }
+          break;
+        }
+        case 'W': hang(random() < 0.6 ? 'swordShield' : 'swordShieldBroken', x, y); break;
+        case 'F': hang(T.banners[int(T.banners.length)], x, y); break;
+        case 'Y': hang('shelves', x, y); break;
+        case 'f': item(x, y, { kind: 'food' }); break;
+        case 'j': { const el = SALTS.filter(k => SALT[k].rare < 2)[int(SALTS.filter(k => SALT[k].rare < 2).length)]; item(x, y, { kind: 'jar', el, n: 2 }); break; }
+        case 'J': item(x, y, { kind: 'jar', el: RARE_SALTS[int(RARE_SALTS.length)], n: 1 }); break;
+        case 'p': item(x, y, { kind: 'page' }); break;
+        case 'g': item(x, y, { kind: 'gold' }); break;
+        case 'w': item(x, y, { kind: 'gear', gear: makeGear(floorNo, luck() + 0.15, { slot: 'weapon' }) }); break;
+        case 'a': item(x, y, { kind: 'gear', gear: makeGear(floorNo, luck() + 0.1, { slot: SLOTS[int(SLOTS.length)] }) }); break;
+        case '~': if (!used.has(idx(x, y))) { used.add(idx(x, y)); water.push(idx(x, y)); } break;
+        case '!': if (!used.has(idx(x, y))) { used.add(idx(x, y)); prefabHaz.push({ kind: 'keg', x, y }); } break;
+        case 'e': case 's': if (!used.has(idx(x, y))) { used.add(idx(x, y)); spawnEnemy(c === 's' ? 'skel' : r.type === 'chapel' ? (floorNo >= 4 ? 'wraith' : 'slime') : 'skel', x, y); } break;
+      }
+    }));
+    if (water.length) prefabHaz.push({ kind: 'puddle', x: water[0] % W, y: (water[0] / W) | 0, tiles: water });
+  };
   for (const r of rooms) {
     const E = edges(r);
+    if (r.prefab) { stamp(r); continue; }
     if (r.type === 'pillared') {
       const kind = T.props.includes('column') ? 'column' : 'pillar';
       const xs = r.w >= 8 ? [r.x + 1, r.cx, r.x + r.w - 2] : [r.x + 1, r.x + r.w - 2];
@@ -4471,6 +4653,7 @@ function generate() {
   }
   // Sconces and wall hangings on walls that actually face this room's floor.
   for (const r of rooms) {
+    if (r.prefab && r.prefab.rows.some(row => row.includes('*'))) continue;
     const E = edges(r), n = 1 + (r.cells.length > 40 ? 1 : 0) + (r.spine ? 2 : 0);
     for (let k = 0; k < n && k < E.length; k++) {
     const e = E[k], x = e.x + e.ox, y = e.y + e.oy, dx = -e.ox, dy = -e.oy;
@@ -4483,7 +4666,7 @@ function generate() {
   // Hazards: each depth has its own trouble lying about, and every one answers to an element.
   hazards = []; litReward = false; floorLit = false; vigil = null;
   const HZ = THEME_HAZ[T.name] ?? {}, more = Math.floor(floorNo / 4);
-  const hzRooms = others.filter(r => !r.spine && !['vault', 'shrine', 'trap', 'arena'].includes(r.type) && r.cells.length >= 9);
+  const hzRooms = others.filter(r => !r.spine && !r.prefab && !['vault', 'shrine', 'trap', 'arena'].includes(r.type) && r.cells.length >= 9);
   const roomy = (x, y) => NEAR8.filter(([dx, dy]) => isOpen(x + dx, y + dy)).length >= 4;
   for (const kind of ['keg', 'brazier', 'pod']) {
     let n = HZ[kind] ? HZ[kind] + more : 0;
@@ -4518,6 +4701,8 @@ function generate() {
     hazards.push({ kind: 'puddle', x: seed % W, y: (seed / W) | 0, tiles });
     n--;
   }
+  for (const h of prefabHaz) hazards.push(h);
+  placedRooms = rooms.filter(r => r.prefab).map(r => ({ key: r.prefab.key, x: r.x, y: r.y, w: r.w, h: r.h, cx: r.cx, cy: r.cy }));
   // Kitchens: a spill of wash water beside each bucket (handy for alkali salts).
   for (const t of kitchenTaps) {
     const ok = i => t.r.cellSet.has(i) && !used.has(i) && map[i] === 1 && !stairDir[i];
@@ -7176,7 +7361,7 @@ function updateShocks(wdt) {
 }
 
 // ---------- hazards: kegs, puddles, braziers and spore pods that answer to the elements ----------
-let hazards = [], puddleAt = new Map(), litReward = false, hzSeen = new Set(), kitchenTaps = [], roomsSeen = new Set();
+let hazards = [], puddleAt = new Map(), litReward = false, hzSeen = new Set(), kitchenTaps = [], roomsSeen = new Set(), prefabHaz = [], placedRooms = [];
 const HAZ_R = { keg: 0.3, brazier: 0.28, pod: 0.27 };
 // Each depth leaves its own trouble lying about.
 const THEME_HAZ = {
