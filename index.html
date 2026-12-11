@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Torchdeep</title>
-<meta name="description" content="Torch-lit real-time dungeon crawl where time slows when you stand still, with abilities and relics">
+<title>Liber Ignis</title>
+<meta name="description" content="Liber Ignis: Ser Jon, the Last Lamplighter, relights the deep. Heat your blade in the torch, mix fifteen salts, and set off elemental reactions">
 <style>
   html, body { margin: 0; height: 100%; overflow: hidden; background: var(--background); color: var(--foreground); font-family: ui-monospace, "JetBrainsMono Nerd Font", monospace; }
   canvas { display: block; }
@@ -12,12 +12,21 @@
   #floor { font-size: 26px; letter-spacing: 3px; color: var(--accent); }
   #hpbar { width: 230px; height: 14px; border-radius: 7px; margin: 6px 0 4px; overflow: hidden; background: color-mix(in srgb, var(--foreground) 18%, transparent); }
   #hpfill { height: 100%; background: var(--red); transition: width .2s; }
+  #heatbar { position: relative; width: 230px; height: 10px; border-radius: 5px; margin: 2px 0 4px; overflow: hidden; background: color-mix(in srgb, var(--foreground) 12%, transparent); }
+  #heatfill { height: 100%; width: 0; background: var(--orange); box-shadow: 0 0 10px var(--orange); }
+  #heatbar i { position: absolute; top: 0; bottom: 0; width: 1px; background: color-mix(in srgb, var(--background) 70%, transparent); }
+  #heattext { font-size: 13px; letter-spacing: 1px; }
+  #heattext b { font-weight: 600; }
+  #mixtext { font-size: 13px; opacity: .85; }
+  #sconcetext { font-size: 14px; letter-spacing: 1px; margin-left: 8px; color: var(--orange); }
+  #sconcetext.done { color: var(--yellow); }
+  .skill.heating { border-color: var(--orange); box-shadow: 0 0 12px color-mix(in srgb, var(--orange) 50%, transparent); }
   #right { text-align: right; }
   #relics { margin-top: 10px; display: flex; flex-direction: column; gap: 4px; align-items: flex-end; }
   .relic { font-size: 13px; padding: 3px 9px; border-radius: 6px; background: color-mix(in srgb, var(--background) 75%, transparent); border-left: 3px solid var(--c); }
-  #skills { position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%); display: flex; gap: 10px; pointer-events: none; }
-  .skill { width: 96px; padding: 7px 6px; border-radius: 10px; text-align: center; font-size: 13px; background: color-mix(in srgb, var(--background) 82%, transparent); border: 1px solid color-mix(in srgb, var(--foreground) 22%, transparent); transition: opacity .2s; }
-  .skill b { display: block; font-size: 15px; color: var(--accent); }
+  #skills { position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%); display: flex; gap: 8px; pointer-events: none; }
+  .skill { width: 84px; padding: 7px 5px; border-radius: 10px; text-align: center; font-size: 13px; background: color-mix(in srgb, var(--background) 82%, transparent); border: 1px solid color-mix(in srgb, var(--foreground) 22%, transparent); transition: opacity .2s; }
+  .skill b { display: block; font-size: 14px; color: var(--accent); white-space: nowrap; }
   .skill span { color: color-mix(in srgb, var(--foreground) 65%, var(--background)); }
   .skill.cool { opacity: .4; }
   .skill.spell { width: 128px; border-color: var(--c); }
@@ -149,10 +158,14 @@
 <script src="assets.js"></script>
 </head>
 <body>
+<div id="fade" style="position:fixed;inset:0;background:#000;opacity:0;pointer-events:none"></div>
 <div id="hud">
   <div>
-    <div id="floor"><span id="floorno">FLOOR 1</span> <span id="timepill">SLOW</span></div>
+    <div id="floor"><span id="floorno">FLOOR 1</span> <span id="sconcetext"></span> <span id="timepill" style="display:none">SLOW</span></div>
     <div id="hpbar"><div id="hpfill"></div></div>
+    <div id="heatbar"><div id="heatfill"></div><i style="left:25%"></i><i style="left:60%"></i><i style="left:90%"></i></div>
+    <div id="heattext"></div>
+    <div id="mixtext"></div>
     <div>HP <span id="hptext"></span> · DMG <span id="atk"></span> · ARMOR <span id="arm"></span></div>
     <div id="style"></div>
     <div id="status"></div>
@@ -177,11 +190,11 @@
 <div id="skills">
   <div class="skill" id="sk0"><b>1 Lunge</b><span></span></div>
   <div class="skill" id="sk1"><b>2 Whirl</b><span></span></div>
-  <div class="skill" id="sk2"><b>3 Flare</b><span></span></div>
-  <div class="skill spell" id="sk5"><b>4</b><span></span></div>
-  <div class="skill spell" id="sk6"><b>5</b><span></span></div>
+  <div class="skill" id="sk2"><b>3 Burst</b><span></span></div>
   <div class="skill" id="sk4"><b>Shift Roll</b><span></span></div>
   <div class="skill" id="sk3"><b>F Potion</b><span></span></div>
+  <div class="skill" id="skH"><b>R Heat</b><span>hold</span></div>
+  <div class="skill" id="skF"><b>T/Y Mix</b><span></span></div>
 </div>
 <div id="choice"><div>
   <h2>CHOOSE A RELIC</h2>
@@ -191,8 +204,9 @@
 </div></div>
 
 <div id="title" class="screen show"><div>
-  <h1>TORCHDEEP</h1>
-  <p>Descend by torchlight. Time moves only when you move — freeze arrows in mid-air, dodge red strikes, and strike back.</p>
+  <h1>LIBER IGNIS</h1>
+  <p class="dim" style="letter-spacing:3px">THE BOOK OF FIRE · SER JON, THE LAST LAMPLIGHTER</p>
+  <p>The order is gone and the deep has gone dark. Ser Jon, last of the Lamplighters, goes down with one torch: relight every sconce on each floor to unseal the stairs. A cold blade barely bites, so heat it in the flame, though every moment at the torch dims the dark around you. Burn fifteen salts, two at a time, and set them against each other, and against the water.</p>
   <p><span class="key">WASD/Arrows</span> move · <span class="key">Space/Click</span> attack · <span class="key">Shift/R-Click</span> dodge roll · <span class="key">1 2 3</span> skills · <span class="key">F</span> potion · <span class="key">G</span> equip · <span class="key">E</span> descend</p>
   <p id="continue"></p>
   <p id="deepest" class="dim"></p>
@@ -215,27 +229,30 @@
 <div id="help" class="screen"><div>
   <h1>CONTROLS</h1>
   <table>
-    <tr><td class="key">WASD / Arrows</td><td>Move freely — time flows at full speed while you move</td></tr>
-    <tr><td class="key">Stand still</td><td>Time slows to a crawl so you can read arrows &amp; swings</td></tr>
+    <tr><td class="key">Goal</td><td>Relight every wall sconce on the floor (stand by one and press E, or hold R). The last one starts a Vigil: survive the wave and the stairs unseal</td></tr>
+    <tr><td class="key">WASD / Arrows</td><td>Move</td></tr>
+    <tr><td class="key">R (hold)</td><td>Heat your weapon in the torch. You stand still and your light dims while you do. Heat cools over time and with every blow</td></tr>
+    <tr><td class="key">T / Y</td><td>Set the first and second salt burning in your torch (15 salts in 5 families: Flame, Alkali, Fume, Spark, Rime). Each heating costs a pinch of each</td></tr>
+    <tr><td class="key">Heat</td><td>Cold blades deal about half damage, white-hot ones about 1.6×. From Hot upward, blows carry both salts' effects and mark the foe with the first</td></tr>
+    <tr><td class="key">Reactions</td><td>Strike a foe marked by a different salt (its health bar glows the mark's colour) to set off a reaction: 20 kinds, one for each pair of families, and water. Foes standing in puddles are wet: alkali salts make them explode, plain fire just hisses out. Fire imps, frost wraiths and slimes carry their element as a standing mark</td></tr>
     <tr><td class="key">Space / L-Click</td><td>Attack with your equipped weapon (aims toward cursor on click)</td></tr>
     <tr><td class="key">Shift / R-Click</td><td>Dodge roll with brief invulnerability through red attacks</td></tr>
-    <tr><td class="key">Combo</td><td>Keep attacking: every third swing is a heavy finisher. Unbroken hits build a damage bonus</td></tr>
+    <tr><td class="key">Combo</td><td>Every third swing in a chain is a heavy finisher. Swings are slow and committed: pick your moment</td></tr>
     <tr><td class="key">Perfect dodge</td><td>Roll just as a blow or arrow lands: time freezes and your next hit is a crushing riposte</td></tr>
     <tr><td class="key">1</td><td>Lunge: dash forward for double damage and knockback</td></tr>
     <tr><td class="key">2</td><td>Whirl: spin attack hitting and knocking back nearby foes</td></tr>
-    <tr><td class="key">3</td><td>Torch Flare: blind &amp; stun nearby foes</td></tr>
+    <tr><td class="key">3</td><td>Torch burst: spends 30 heat. Its shape comes from your second salt and it marks foes with it, so burst, then strike. Pure pitch gives the classic Torch Flare</td></tr>
     <tr><td class="key">F</td><td>Drink a healing potion</td></tr>
-    <tr><td class="key">E / Enter</td><td>Descend when standing on the stairs</td></tr>
-    <tr><td class="key">G / X</td><td>Equip or scrap loot you stand on</td></tr>
+    <tr><td class="key">G / X</td><td>Equip loot you stand on, or break it down into salts by what it's made of</td></tr>
+    <tr><td class="key">E</td><td>Relight a sconce, descend, or use a shrine</td></tr>
+    <tr><td class="key">C</td><td>Switch between the diorama view (one room at a time, like the old isometric adventures) and the follow camera</td></tr>
     <tr><td class="key">V</td><td>Full map. The corner map marks stairs, chests and the vault (ringed while its champion lives)</td></tr>
-    <tr><td class="key">I / Tab</td><td>Equipment sheet with every stat</td></tr>
+    <tr><td class="key">I / Tab</td><td>The Liber Ignis: your stats, salts and mix (click to set), and every reaction you've discovered</td></tr>
     <tr><td class="key">N</td><td>New run (title screen)</td></tr>
     <tr><td class="key">Ledges</td><td>Raised platforms and sunken pits: climb by the stairs, hop down anywhere. Hit from above for +20% damage, and knock foes off ledges to stun them</td></tr>
     <tr><td class="key">Spikes</td><td>Spike tiles rise on a rhythm (they rattle first). They hurt foes too, so knock enemies onto them</td></tr>
     <tr><td class="key">Elites</td><td>A named champion guards each vault. Its chest stays sealed until it falls, and it always drops fine gear</td></tr>
-    <tr><td class="key">4 / 5</td><td>Cast your Ring / Amulet spell. Socket two gems in one piece of jewelry to forge a spell; a third gem empowers it</td></tr>
-    <tr><td class="key">Gems</td><td>Chests hold elemental gems: Fire, Frost, Lightning, Poison, Wind, Earth, Shadow. Each socketed gem grants a passive; three Chipped of one element fuse into a Flawless gem. Manage them in the I sheet</td></tr>
-    <tr><td class="key">Shrines</td><td>Gem Shrines (◆ on map) trade gold for elemental gems, extra jewelry sockets, Flawless polishing, or gear reforging. Press E to commune</td></tr>
+    <tr><td class="key">Shrines</td><td>Alchemist's Shrines (◆ on map) trade gold for salt bundles, rare salts or transmutation, and gear reforging. Press E</td></tr>
     <tr><td class="key">Elements</td><td>Fire Imps shrug off fire (weak to frost), Frost Wraiths chill &amp; shatter (weak to fire), Poison Slimes split in two on death unless cauterized by fire</td></tr>
     <tr><td class="key">Uniques</td><td>★ Named legendaries with a signature power. Bosses always drop one; champions and vaults sometimes do. ▲ marks an upgrade</td></tr>
     <tr><td class="key">Bosses</td><td>Every 5th floor a guardian seals its arena — Bone Warden (5), Ogre Chieftain (10), Lich of the Deep (15). Finishers, ripostes &amp; wall crashes fill its poise bar to BREAK it</td></tr>
@@ -329,6 +346,7 @@ document.body.prepend(renderer.domElement);
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(PALETTE.background);
 scene.fog = new THREE.Fog(PALETTE.background, 13, 26);
+const sceneFog = scene.fog;
 
 const camera = new THREE.PerspectiveCamera(50, innerWidth / innerHeight, 0.1, 200);
 
@@ -379,7 +397,7 @@ const ACTIONS = {
   left: ['ArrowLeft', 'KeyA'], right: ['ArrowRight', 'KeyD'], up: ['ArrowUp', 'KeyW'], down: ['ArrowDown', 'KeyS'],
   action: ['Space', 'Enter'], dodge: ['ShiftLeft', 'ShiftRight'], descend: ['KeyE'],
   pause: ['Escape', 'KeyP'], leave: ['KeyQ'], mute: ['KeyM'], help: ['Slash'],
-  skill1: ['Digit1', 'Numpad1'], skill2: ['Digit2', 'Numpad2'], skill3: ['Digit3', 'Numpad3'], spell1: ['Digit4', 'Numpad4'], spell2: ['Digit5', 'Numpad5'], potion: ['KeyF'], newrun: ['KeyN'], equip: ['KeyG'], scrap: ['KeyX'], sheet: ['KeyI', 'Tab'], map: ['KeyV'],
+  skill1: ['Digit1', 'Numpad1'], skill2: ['Digit2', 'Numpad2'], skill3: ['Digit3', 'Numpad3'], spell1: ['Digit4', 'Numpad4'], spell2: ['Digit5', 'Numpad5'], potion: ['KeyF'], heat: ['KeyR'], mixA: ['KeyT'], mixB: ['KeyY'], view: ['KeyC'], newrun: ['KeyN'], equip: ['KeyG'], scrap: ['KeyX'], sheet: ['KeyI', 'Tab'], map: ['KeyV'],
 };
 const _held = new Set(), _pressed = new Set(), _stepPressed = new Set();
 let _inStep = false;
@@ -485,7 +503,7 @@ const RELICS = {
   flask:   { name: 'Bottomless Flask', text: 'Potions heal 5 more; take one now',    color: 'red' },
   storm:   { name: 'Storm Sigil',      text: 'Whirl also stuns everything it hits',  color: 'cyan' },
 };
-const STACKS = new Set();   // relics are one-per-run boss rewards now; chests give gems
+const STACKS = new Set();   // relics are one-per-run boss rewards now; chests give salts
 const KINDS = {
   rat:      { name: 'Rat',          hp: 7,   dmg: 2, worth: 6,   speed: 2.6,  r: 0.26, range: 1.25, windup: 0.58, hitR: 0.85, cd: 0.60 },
   skel:     { name: 'Skeleton',     hp: 14,  dmg: 3, worth: 12,  speed: 1.85, r: 0.30, range: 1.45, windup: 0.75, hitR: 1.05, cd: 0.72 },
@@ -502,6 +520,7 @@ const KINDS = {
   lich:   { name: 'Lich of the Deep', hp: 135, dmg: 5, worth: 320, speed: 1.65, r: 0.48, range: 6.5, windup: 0.8, hitR: 1.4, cd: 0.95,
             boss: true, title: 'LICH OF THE DEEP', sub: 'Lord of the Darkened Vault' },
 };
+for (const k of Object.values(KINDS)) if (!k.boss) k.windup *= 1.2;   // clearer tells for slower fights
 const BOSS_ORDER = ['warden', 'ogre', 'lich'];
 const FORCE_BOSS = (location.hash.match(/boss=(\w+)/) ?? [])[1];
 const FORCE_FLOOR = Number((location.hash.match(/floor=(\d+)/) ?? [])[1] || 0);
@@ -519,9 +538,9 @@ const FORCE_ELITE = (location.hash.match(/elite=(\w+)/) ?? [])[1];
 const FORCE_SHRINE = (location.hash.match(/shrine=(\w+)/) ?? [])[1];
 const FORCE_FOE = (location.hash.match(/foe=(\w+)/) ?? [])[1];
 const FORCE_HAZ = (location.hash.match(/haz=(\w+)/) ?? [])[1];
-if (FORCE_HAZ) window.TD_HAZ = { hit: (...a) => hazardHit(...a), list: () => hazards, player: () => P, foes: () => enemies, spawn: (k, x, y) => { spawnEnemy(k, x, y); attachEnemy(enemies.at(-1)); }, coins: (n, g) => spawnCoins(P.x + 2, P.y, n, g) };
+if (FORCE_HAZ || location.hash.includes('debug')) window.TD_HAZ = { hit: (...a) => hazardHit(...a), list: () => hazards, player: () => P, foes: () => enemies, spawn: (k, x, y) => { spawnEnemy(k, x, y); attachEnemy(enemies.at(-1)); }, coins: (n, g) => spawnCoins(P.x + 2, P.y, n, g), ev: src => eval(src) };
 let blockHint = false;
-const SKILLS = [{ name: 'Lunge', cd: 4 }, { name: 'Whirl', cd: 5 }, { name: 'Flare', cd: 9 }];
+const SKILLS = [{ name: 'Lunge', cd: 4 }, { name: 'Whirl', cd: 5 }, { name: 'Burst', cd: 6 }];
 
 // ---------- loot: every drop is rolled from rarity × prefix × material × base × suffix ----------
 const RARITIES = [
@@ -674,70 +693,133 @@ function makeUnique(ilvl) {
   g.value += 60;
   return g;
 }
-// ---------- gems: elemental stones socketed into jewelry. Two in one piece fuse into a spell ----------
+// ---------- jewelry: rings and amulets carry stat affixes ----------
 const JEWELRY = ['Ring', 'Amulet'];
 const isJewel = g => JEWELRY.includes(g?.slot);
+// Visual elements: how effects look and sound, and what the dungeon's hazards and foes react to.
 const ELEMENTS = {
-  fire:      { name: 'Fire',      color: 'red',     mod: 'burn',   passive: q => `Hits have a ${Math.round(12 * q)}% chance to set foes ablaze` },
-  frost:     { name: 'Frost',     color: 'cyan',    mod: 'slow',   passive: q => `Hits have a ${Math.round(20 * q)}% chance to chill foes` },
-  lightning: { name: 'Lightning', color: 'yellow',  mod: 'shock',  passive: q => `Hits have a ${Math.round(12 * q)}% chance to arc to another foe` },
-  poison:    { name: 'Poison',    color: 'green',   mod: 'poison', passive: q => `Hits have a ${Math.round(18 * q)}% chance to poison (stacks)` },
-  wind:      { name: 'Wind',      color: 'blue',    mod: 'knock',  passive: q => `+${Math.round(8 * q)}% move speed, rolls recharge faster` },
-  earth:     { name: 'Earth',     color: 'orange',  mod: 'stun',   passive: q => `+${Math.round(3 * q)} armor` },
-  shadow:    { name: 'Shadow',    color: 'magenta', mod: 'drain',  passive: q => `Kills heal ${Math.round(q)}` },
+  fire:      { name: 'Fire',      color: 'red' },
+  frost:     { name: 'Frost',     color: 'cyan' },
+  lightning: { name: 'Lightning', color: 'yellow' },
+  poison:    { name: 'Poison',    color: 'green' },
+  wind:      { name: 'Wind',      color: 'blue' },
+  earth:     { name: 'Earth',     color: 'orange' },
+  shadow:    { name: 'Shadow',    color: 'magenta' },
 };
 const EL_ORDER = Object.keys(ELEMENTS);
 const FX_NAME = { burn: 'burning', slow: 'chill', freeze: 'freeze', shock: 'shock', poison: 'poison', knock: 'knockback', stun: 'stun', drain: 'life drain' };
-// Every pair of elements is a spell. Shapes: bolt, nova, rain, zone, cone, chain, lance, dash, orbit.
-const SPELLS = {
-  'fire+fire':           { name: 'Fireball',        shape: 'bolt',  cd: 5,   dmg: 12,   radius: 1.8, speed: 11.5, fx: ['burn'], desc: 'Hurl a fireball that bursts into flame' },
-  'fire+frost':          { name: 'Steam Burst',     shape: 'nova',  cd: 6,   dmg: 7,    radius: 2.9, fx: ['stun', 'burn'], desc: 'A scalding cloud that burns and blinds everything around you' },
-  'fire+lightning':      { name: 'Firestorm',       shape: 'rain',  cd: 7.5, dmg: 5.5,  radius: 1.2, n: 7, spread: 2.3, fx: ['burn', 'shock'], desc: 'Burning bolts rain down around your target' },
-  'fire+poison':         { name: 'Burning Tar',     shape: 'zone',  cd: 7.5, dmg: 1.8,  radius: 2.0, dur: 4.5, fx: ['burn', 'poison', 'slow'], desc: 'A pool of flaming tar that slows, burns and poisons' },
-  'fire+wind':           { name: 'Flamethrower',    shape: 'cone',  cd: 6,   dmg: 2.4,  range: 3.8, arc: 0.95, dur: 1.6, fx: ['burn'], desc: 'Breathe a roaring cone of fire; turn to sweep it' },
-  'fire+earth':          { name: 'Meteor',          shape: 'rain',  cd: 8.5, dmg: 18,   radius: 2.3, n: 1, spread: 0, delay: 0.7, fx: ['burn', 'knock'], desc: 'Call down a meteor on your foe' },
-  'fire+shadow':         { name: "Will-o'-Wisps",   shape: 'orbit', cd: 8,   dmg: 3.5,  n: 3, radius: 1.4, dur: 6, fx: ['burn', 'drain'], desc: 'Ghostly flames circle you, burning and draining foes' },
-  'frost+frost':         { name: 'Ice Lance',       shape: 'lance', cd: 5,   dmg: 9,    len: 7, width: 0.8, fx: ['freeze'], desc: 'A piercing spear of ice that freezes all it passes' },
-  'frost+lightning':     { name: 'Thunder Hail',    shape: 'rain',  cd: 7.5, dmg: 4.5,  radius: 1.0, n: 9, spread: 2.4, fx: ['slow', 'shock'], desc: 'Crackling hail batters an area' },
-  'frost+poison':        { name: 'Frostbite Mist',  shape: 'zone',  cd: 7.5, dmg: 2.0,  radius: 2.5, dur: 4.5, self: true, follow: true, fx: ['slow', 'poison'], desc: 'A freezing, toxic mist that follows you' },
-  'frost+wind':          { name: 'Blizzard',        shape: 'zone',  cd: 7.5, dmg: 2.6,  radius: 2.6, dur: 4, fx: ['slow'], desc: 'A howling blizzard that slows and shreds foes' },
-  'frost+earth':         { name: 'Glacier Spikes',  shape: 'lance', cd: 6.5, dmg: 11,   len: 5.8, width: 1.45, fx: ['freeze', 'knock'], desc: 'Ice erupts from the ground in a wide line' },
-  'frost+shadow':        { name: 'Grave Chill',     shape: 'nova',  cd: 7.5, dmg: 8,    radius: 2.9, fx: ['freeze', 'drain'], desc: 'A deathly cold that freezes foes and steals their warmth' },
-  'lightning+lightning': { name: 'Chain Lightning', shape: 'chain', cd: 4.5, dmg: 8,    jumps: 6, range: 6.5, hop: 3.8, fx: ['shock'], desc: 'Lightning leaps from foe to foe' },
-  'lightning+poison':    { name: 'Venom Arc',       shape: 'chain', cd: 5,   dmg: 5.5,  jumps: 5, range: 6.2, hop: 3.5, fx: ['shock', 'poison'], desc: 'Toxic lightning that poisons each foe it leaps through' },
-  'lightning+wind':      { name: 'Thunderdash',     shape: 'dash',  cd: 5,   dmg: 9,    dist: 4.8, fx: ['shock'], desc: 'Become lightning and streak through your foes' },
-  'lightning+earth':     { name: 'Static Quake',    shape: 'nova',  cd: 6.5, dmg: 9,    radius: 2.8, fx: ['shock', 'knock'], desc: 'Slam the ground and send a charged shockwave out' },
-  'lightning+shadow':    { name: 'Soul Lightning',  shape: 'chain', cd: 5.5, dmg: 6.5,  jumps: 4, range: 6.2, hop: 3.5, fx: ['shock', 'drain'], desc: 'Dark lightning that drains life with every leap' },
-  'poison+poison':       { name: 'Plague Cloud',    shape: 'zone',  cd: 6.5, dmg: 1.6,  radius: 2.4, dur: 5, fx: ['poison'], desc: 'A choking cloud that piles poison on foes' },
-  'poison+wind':         { name: 'Spore Gale',      shape: 'cone',  cd: 5.5, dmg: 2.1,  range: 3.9, arc: 1.15, dur: 1.4, fx: ['poison', 'knock'], desc: 'A gust of spores that pushes and poisons' },
-  'poison+earth':        { name: 'Venom Boulder',   shape: 'bolt',  cd: 5.5, dmg: 12.5, radius: 1.9, speed: 8.5, fx: ['poison', 'knock'], desc: 'Hurl a boulder that bursts into toxic shards' },
-  'poison+shadow':       { name: 'Plague Motes',    shape: 'orbit', cd: 8,   dmg: 2.8,  n: 4, radius: 1.5, dur: 6, fx: ['poison', 'drain'], desc: 'Sickly motes orbit you, poisoning and draining' },
-  'wind+wind':           { name: 'Cyclone',         shape: 'zone',  cd: 7.5, dmg: 2.4,  radius: 2.6, dur: 3.5, pull: 3.4, fx: [], desc: 'A whirlwind that drags foes into a heap' },
-  'wind+earth':          { name: 'Sandstorm',       shape: 'zone',  cd: 7.5, dmg: 2.5,  radius: 2.3, dur: 4, self: true, follow: true, fx: ['knock'], desc: 'A storm of grit around you that batters foes away' },
-  'wind+shadow':         { name: 'Shadowstep',      shape: 'dash',  cd: 4,   dmg: 8,    dist: 4.8, fx: ['drain'], desc: 'Slip through shadow, cutting and draining foes you pass' },
-  'earth+earth':         { name: 'Earthquake',      shape: 'nova',  cd: 7.5, dmg: 11,   radius: 3.2, fx: ['stun'], desc: 'The floor heaves, stunning everything around you' },
-  'earth+shadow':        { name: 'Grave Hands',     shape: 'rain',  cd: 7.5, dmg: 6.5,  radius: 1.1, n: 5, spread: 2.1, fx: ['stun', 'drain'], desc: 'Skeletal hands burst from the floor and grab foes' },
-  'shadow+shadow':       { name: 'Soul Siphon',     shape: 'chain', cd: 5.5, dmg: 7.5,  jumps: 4, range: 5.8, hop: 3.4, fx: ['drain'], desc: 'Tear the life from up to four foes' },
+
+// ---------- LIBER IGNIS: the salts of the torch ----------
+// Fifteen salts in five families, with real flame-test colours and behaviour where chemistry gives one.
+// The torch burns a mix of up to two. The blade carries both salts' effects and marks foes with the first;
+// the torch burst takes its shape from the second and marks with it. A blow on a foe marked by a
+// different salt sets off a reaction decided by the two salts' families.
+const FAMILIES = {
+  flame:  { name: 'Flame',  color: 'orange',  text: 'fire that clings and lights the dark' },
+  alkali: { name: 'Alkali', color: 'yellow',  text: 'soft metals that explode in water' },
+  fume:   { name: 'Fume',   color: 'green',   text: 'toxic smoke, venom and rot' },
+  spark:  { name: 'Spark',  color: 'accent',  text: 'hard metals that shower sparks and cut' },
+  rime:   { name: 'Rime',   color: 'cyan',    text: 'cold that slows and breaks' },
+  water:  { name: 'Water',  color: 'blue',    text: 'puddles and wet foes' },
 };
-const pairKey = (a, b) => EL_ORDER.indexOf(a) <= EL_ORDER.indexOf(b) ? `${a}+${b}` : `${b}+${a}`;
-const gemQ = gem => gem.q ? 1.6 : 1;
-const gemName = gem => `${gem.q ? 'Flawless' : 'Chipped'} ${ELEMENTS[gem.el].name} Gem`;
-const gemPip = (gem, extra = '') => gem ? `<i class="gem${gem.q ? ' q1' : ''}" style="--c:var(--${ELEMENTS[gem.el].color})"${extra}></i>` : '<i class="gem empty"></i>';
-// The spell a piece of jewelry casts: its first two gems pick the spell, a third empowers it.
-function pieceSpell(g) {
-  if (!isJewel(g) || (g.gems?.length ?? 0) < 2) return null;
-  const [a, b, m] = g.gems, key = pairKey(a.el, b.el), S = SPELLS[key];
-  let power = 1 + 0.12 * (floorNo - 1);
-  power *= 1 + 0.35 * ((a.q ? 1 : 0) + (b.q ? 1 : 0));
-  const fx = [...S.fx];
-  if (m) {
-    const same = m.el === a.el || m.el === b.el, mfx = ELEMENTS[m.el].mod;
-    power *= (same ? 1.4 : 1.15) * (m.q ? 1.2 : 1);
-    if (!same && !fx.includes(mfx)) fx.push(mfx);
-  }
-  return { key, S, fx, power, a: a.el, b: b.el, mod: m, color: ELEMENTS[a.el].color, color2: ELEMENTS[b.el].color };
+const FAM_ORDER = Object.keys(FAMILIES);
+const SALT = {
+  pitch:       { name: 'Pitch',       fam: 'flame',  flame: '#ff8a2a', color: 'orange',     vis: 'fire',      fx: 'burn',     rare: 0, adj: 'Tarred',     form: 'flare',    short: 'scorch',     text: 'Plain burning pitch. It never runs out. Hot blows can set foes alight. Water puts it out.' },
+  strontium:   { name: 'Strontium',   fam: 'flame',  flame: '#ff3b1f', color: 'red',        vis: 'fire',      fx: 'beacon',   rare: 1, adj: 'Scarlet',    form: 'bolt',     short: 'beacon',     text: 'The red of road flares. In the torch it lights 2 tiles farther. Hot blows light foes up: easier to crit (+25%) and seen through the dark.' },
+  phosphor:    { name: 'Phosphor',    fam: 'flame',  flame: '#fffbe0', color: 'yellow',     vis: 'fire',      fx: 'wp',       rare: 2, adj: 'Ghostlit',   form: 'rain',     short: 'clinging fire', text: 'White phosphorus. Hot blows stick a fire that water cannot put out and that reignites, and throw thick smoke that blinds archers.' },
+  sodium:      { name: 'Sodium',      fam: 'alkali', flame: '#ffb31a', color: 'yellow',     vis: 'fire',      fx: 'coat',     rare: 0, adj: 'Sputtering', form: 'bomb',     short: 'sputter',    text: 'Soft metal that hisses and skitters. Hot blows splash a little; strike a wet foe and it explodes.' },
+  potassium:   { name: 'Potassium',   fam: 'alkali', flame: '#c79bff', color: 'magenta',    vis: 'shadow',    fx: 'kick',     rare: 1, adj: 'Lilac',      form: 'dash',     short: 'sparks',     text: 'Burns pale lilac with violent sparks. Hot blows shove foes back; in water it detonates harder than sodium.' },
+  lithium:     { name: 'Lithium',     fam: 'alkali', flame: '#e0105a', color: 'red',        vis: 'fire',      fx: 'thermal',  rare: 2, adj: 'Carmine',    form: 'cone',     short: 'searing',    text: 'Deep carmine and fiercely hot. Hot blows sear: a burn twice as hard and long. Wet foes fizz and blow.' },
+  magnesium:   { name: 'Magnesium',   fam: 'alkali', flame: '#f4f8ff', color: 'foreground', vis: 'lightning', fx: 'dazzle',   rare: 1, adj: 'Blinding',   form: 'nova',     short: 'dazzle',     text: 'Blinding white, and water feeds it instead of killing it. Hot blows dazzle and stun. Heating with it brightens your light.' },
+  brimstone:   { name: 'Brimstone',   fam: 'fume',   flame: '#3f6dff', color: 'blue',       vis: 'poison',    fx: 'sulfur',   rare: 0, adj: 'Sulphurous', form: 'cloud',    short: 'poison, pools', text: 'Sulphur burns a low blue and chokes. Hot blows poison (stacking to six) and drip burning sulphur pools.' },
+  copper:      { name: 'Copper',      fam: 'fume',   flame: '#22e0a6', color: 'green',      vis: 'poison',    fx: 'corrode',  rare: 0, adj: 'Verdigris',  form: 'chain',    short: 'fume sickness', text: 'Emerald flame and poisonous fumes. Hot blows sicken: each stack (max 3) makes the foe take 15% more damage.' },
+  barium:      { name: 'Barium',      fam: 'fume',   flame: '#c8ff8a', color: 'green',      vis: 'poison',    fx: 'toxfire',  rare: 1, adj: 'Apple-green', form: 'orbit',   short: 'poisoned flame', text: 'Pale apple-green, and toxic. Hot blows burn and poison at once.' },
+  iron:        { name: 'Iron',        fam: 'spark',  flame: '#ffb347', color: 'orange',     vis: 'earth',     fx: 'sparks',   rare: 0, adj: 'Sparking',   form: 'shrapnel', short: 'bleed, sparks', text: 'Iron filings shower gold sparks. Hot blows open bleeding wounds and set off kegs and braziers nearby.' },
+  titanium:    { name: 'Titanium',    fam: 'spark',  flame: '#dff3ff', color: 'cyan',       vis: 'lightning', fx: 'pierce',   rare: 2, adj: 'Silver',     form: 'lance',    short: 'pierce',     text: 'Silver-white sparks that will not be smothered. Hot blows cut through shields and resistances, and its fire ignores water.' },
+  nitre:       { name: 'Nitre',       fam: 'rime',   flame: '#a8ecff', color: 'cyan',       vis: 'frost',     fx: 'chill',    rare: 0, adj: 'Saltpetre',  form: 'spikes',   short: 'chill',      text: 'Saltpetre that drinks the heat. Hot blows chill, and the third chill freezes solid.' },
+  borax:       { name: 'Borax',       fam: 'rime',   flame: '#7dff8a', color: 'green',      vis: 'frost',     fx: 'brittle',  rare: 1, adj: 'Brittle',    form: 'glacier',  short: 'brittle',    text: 'Burns a cold green. Hot blows make foes brittle: finishers and lunges deal double.' },
+  quicksilver: { name: 'Quicksilver', fam: 'rime',   flame: '#b9c2d6', color: 'muted',      vis: 'wind',      fx: 'weight',   rare: 2, adj: 'Leaden',     form: 'vortex',   short: 'weigh down', text: 'Heavy liquid metal. Hot blows weigh foes down: slowed, shoved, and stunned if they hit a wall.' },
+};
+// Water is not a salt, but a wet foe (in a puddle, or soaked by steam) reacts like one.
+const WATER = { name: 'Water', fam: 'water', flame: '#4fb3ff', color: 'blue', vis: 'frost' };
+const MARK = k => SALT[k] ?? WATER;
+const SALT_KEYS = Object.keys(SALT);
+const SALTS = SALT_KEYS.filter(k => k !== 'pitch');
+const RARE_SALTS = SALTS.filter(k => SALT[k].rare === 2);
+const RARE_NAMES = ['common', 'uncommon', 'rare'];
+// What the torch burst looks like: each salt has a form; the burst takes the second salt's form.
+const FORMS = {
+  flare:    { noun: 'Flare',     shape: 'nova',  dmg: 3,   radius: 4.2, stun: true },
+  bolt:     { noun: 'Comet',     shape: 'bolt',  dmg: 12,  radius: 1.8, speed: 11.5 },
+  rain:     { noun: 'Rain',      shape: 'rain',  dmg: 5.5, radius: 1.2, n: 7, spread: 2.3 },
+  lance:    { noun: 'Lance',     shape: 'lance', dmg: 10,  len: 7, width: 0.8 },
+  spikes:   { noun: 'Spires',    shape: 'lance', dmg: 11,  len: 5.8, width: 1.45 },
+  glacier:  { noun: 'Glacier',  shape: 'zone', dmg: 2.2, radius: 2.6, dur: 4 },
+  vortex:   { noun: 'Maelstrom', shape: 'zone',  dmg: 2.4, radius: 2.6, dur: 3.5, pull: 3.4 },
+  nova:     { noun: 'Nova',      shape: 'nova',  dmg: 8,   radius: 2.9 },
+  chain:    { noun: 'Arc',       shape: 'chain', dmg: 8,   jumps: 6, range: 6.5, hop: 3.8 },
+  bomb:     { noun: 'Bomb',      shape: 'rain',  dmg: 16,  radius: 2.3, n: 1, spread: 0, delay: 0.7 },
+  cloud:    { noun: 'Miasma',    shape: 'zone',  dmg: 1.8, radius: 2.4, dur: 5 },
+  cone:     { noun: 'Breath',    shape: 'cone',  dmg: 2.6, range: 3.8, arc: 0.95, dur: 1.6 },
+  shrapnel: { noun: 'Shrapnel',  shape: 'cone',  dmg: 6,   range: 3.4, arc: 1.15, dur: 0.45 },
+  orbit:    { noun: 'Halo',      shape: 'orbit', dmg: 3.5, n: 3, radius: 1.4, dur: 6 },
+  dash:     { noun: 'Step',      shape: 'dash',  dmg: 8,   dist: 4.8 },
+};
+const burstName = (a, b) => `${SALT[a].adj} ${FORMS[SALT[b ?? a].form].noun}`;
+// Reactions, by the families of the mark already on a foe and the salt that strikes it.
+const REACTIONS = {
+  'flame+flame':   { name: 'Wildfire',       color: 'orange',     text: 'The fire leaps: every foe nearby catches, and the target takes a burst of flame.' },
+  'flame+alkali':  { name: 'Flashfire',      color: 'yellow',     text: 'An explosion that sets foes alight and hurls them back.' },
+  'flame+fume':    { name: 'Caustic Blaze',  color: 'orange',     text: 'The poison ignites: every poison stack detonates at once, and the foe burns and sickens.' },
+  'flame+spark':   { name: 'Thermite',       color: 'yellow',     text: 'Molten metal: a huge searing blow that ignores resistances.' },
+  'flame+rime':    { name: 'Steam',          color: 'foreground', text: 'A scalding cloud bursts out, burning, blinding and soaking everything around.' },
+  'flame+water':   { name: 'Hiss',           color: 'muted',      text: 'Water douses the fire: a puff of steam, and burns go out (but not phosphorus).' },
+  'alkali+alkali': { name: 'Runaway',        color: 'yellow',     text: 'The metal sets off its neighbours: every coated foe nearby explodes in turn.' },
+  'alkali+fume':   { name: 'Toxic Plume',    color: 'green',      text: 'A blast that throws poison over everything close and leaves a toxic pool.' },
+  'alkali+spark':  { name: 'Overload',       color: 'yellow',     text: 'A thunderclap: heavy damage and a stun to everything close.' },
+  'alkali+rime':   { name: 'Shatterblast',   color: 'cyan',       text: 'The ice bursts outward: shards cut and slow every foe nearby.' },
+  'alkali+water':  { name: 'Detonation',     color: 'red',        text: 'Alkali meets water and explodes: a huge blast that hurls foes away (stand clear of the puddle).' },
+  'fume+fume':     { name: 'Blight',         color: 'green',      text: 'Every affliction on the target doubles and spreads to its neighbours.' },
+  'fume+spark':    { name: 'Galvanize',      color: 'magenta',    text: 'Lightning leaps through up to four foes, carrying sickness and poison with it.' },
+  'fume+rime':     { name: 'Rime Rot',       color: 'cyan',       text: 'Slowed to a crawl while rot takes hold: full sickness and heavy poison.' },
+  'fume+water':    { name: 'Acid Bath',      color: 'green',      text: 'The fumes dissolve into acid: full sickness, heavy poison, and the puddle turns toxic.' },
+  'spark+spark':   { name: 'Shrapnel Storm', color: 'orange',     text: 'Red-hot fragments spray everywhere: every foe nearby is cut and bleeds.' },
+  'spark+rime':    { name: 'Shatter',        color: 'cyan',       text: 'One crushing blow for triple damage, and a stun.' },
+  'spark+water':   { name: 'Quench',         color: 'cyan',       text: 'Hot metal hits water: a burst of steam and shrapnel that cuts and staggers.' },
+  'rime+rime':     { name: 'Deep Freeze',    color: 'cyan',       text: 'Frozen solid for a long moment, and cracked for heavy damage.' },
+  'rime+water':    { name: 'Flash Freeze',   color: 'cyan',       text: 'The water freezes solid around the foe, trapping everything standing in it.' },
+};
+const reactKey = (a, b) => FAM_ORDER.indexOf(a) <= FAM_ORDER.indexOf(b) ? `${a}+${b}` : `${b}+${a}`;
+// Elemental foes carry their element as a standing mark.
+const INNATE = { fire: 'pitch', frost: 'nitre', poison: 'brimstone' };
+// Breaking down gear gives salts, by what it is made of. Indexed by material tier.
+const SALVAGE = {
+  metal: [['iron'], ['copper'], ['iron'], ['iron', 'titanium'], ['iron', 'quicksilver'], ['iron', 'strontium'], ['titanium', 'phosphor', 'lithium']],
+  wood:  [['potassium'], ['potassium'], ['potassium', 'sodium'], ['potassium', 'brimstone'], ['potassium', 'nitre'], ['potassium', 'phosphor'], ['potassium', 'quicksilver']],
+  armor: [['brimstone'], ['brimstone', 'sodium'], ['iron'], ['iron', 'nitre'], ['copper'], ['iron', 'barium'], ['titanium', 'magnesium']],
+  jewel: [['copper'], ['copper', 'sodium'], ['quicksilver'], ['barium', 'strontium'], ['magnesium', 'borax'], ['lithium', 'magnesium'], ['phosphor', 'titanium']],
+};
+function salvageYield(g) {
+  const tbl = g.slot === 'weapon' ? (WEAPONS[g.base]?.wood ? SALVAGE.wood : SALVAGE.metal) : isJewel(g) ? SALVAGE.jewel : SALVAGE.armor;
+  const pool = tbl[THREE.MathUtils.clamp(g.mat ?? 0, 0, tbl.length - 1)], out = {};
+  const add = (k, n) => { out[k] = (out[k] ?? 0) + n; };
+  add(pool[0], 1 + Math.floor((g.ilvl ?? 1) / 4));
+  for (let i = 1; i < pool.length; i++) add(pool[i], 1);
+  // Rarer gear holds rarer salts: one extra per rarity tier, picked the same way every time for this item.
+  let h = 7;
+  for (const ch of g.name) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+  const cap = Math.min(2, Math.ceil(g.tier / 2)), extra = SALTS.filter(k => SALT[k].rare <= cap);
+  for (let k = 0; k < g.tier + (g.unique ? 2 : 0); k++) { add(extra[h % extra.length], 1); h = (h * 1103515245 + 12345) >>> 0; }
+  return out;
 }
-const spellLine = sp => `${sp.S.name}${sp.mod ? ` +${ELEMENTS[sp.mod.el].name}` : ''}`;
+const yieldText = y => Object.entries(y).map(([k, n]) => `${n} ${SALT[k].name}`).join(', ');
+// Heat per second at the torch, cooling per second away from it, heat spent per blow, heat a burst costs.
+const HEAT = { rate: 32, drain: 3.2, perHit: 13, burst: 30 };
+const HEAT_NAMES = ['COLD', 'WARM', 'HOT', 'WHITE-HOT'];
+const heatTier = h => h >= 90 ? 3 : h >= 60 ? 2 : h >= 25 ? 1 : 0;
+const heatMult = (h = P.heat ?? 0) => 0.5 + h / 100 * 1.1;   // cold 0.5×, white-hot 1.6×
+// Slower, committed swings: longer windups, longer recovery.
+const PACE = { cd: 1.75, dur: 1.35, windup: 1.7, move: 1.5 };
 const JEWEL_MATS = ['Copper', 'Bronze', 'Silver', 'Gold', 'Platinum', 'Mithril', 'Starmetal'];
 const JEWEL_BASES = { Ring: ['Ring', 'Band', 'Signet'], Amulet: ['Amulet', 'Pendant', 'Torc'] };
 const JEWEL_AFFIX = [
@@ -753,14 +835,13 @@ function makeJewel(slot, tier, ilvl, opts = {}) {
   const R = RARITIES[tier], p = R.mult;
   const mat = opts.mat ?? THREE.MathUtils.clamp(Math.round(tier * 1.2 + ilvl / 5 + random() * 2 - 1), 0, 6);
   const base = opts.base ?? JEWEL_BASES[slot][int(3)];
-  const sockets = opts.sockets ?? [1, random() < 0.45 ? 2 : 1, 2, random() < 0.5 ? 3 : 2, 3][tier];
   const s = {}, inc = (k, v) => { s[k] = (s[k] ?? 0) + v; };
   const pool = JEWEL_AFFIX.slice(), suffixes = [];
   while (suffixes.length < Math.min(2, R.affixes) && pool.length) suffixes.push(pool.splice(int(pool.length), 1)[0]);
   for (const a of suffixes) a.f(inc, p, ilvl);
   for (const k of Object.keys(s)) if (!Number.isInteger(s[k])) s[k] = Math.round(s[k] * 100) / 100;
   const name = [R.name, JEWEL_MATS[mat], base].join(' ') + (suffixes.length ? ` of ${suffixes.map(a => a.name).join(' and ')}` : '');
-  return { slot, tier, name, base, mat, s, ilvl, sockets, gems: [], value: Math.round((tier + 1) ** 2 * 5 + sockets * 10 + ilvl * 2) };
+  return { slot, tier, name, base, mat, s, ilvl, value: Math.round((tier + 1) ** 2 * 5 + ilvl * 2) };
 }
 
 // Loot from a champion: often a unique, otherwise fine gear.
@@ -820,7 +901,6 @@ function starterGear() {
   return {
     weapon: makeGear(1, 0, { slot: 'weapon', tier: 0, base: 'Sword', mat: 2 }),
     Chest: makeGear(1, 0, { slot: 'Chest', tier: 0, base: 'Jerkin', mat: 1 }),
-    Ring: makeJewel('Ring', 0, 1, { mat: 0, base: 'Band', sockets: 2 }),
   };
 }
 
@@ -842,10 +922,8 @@ function recalc() {
   if (has('coin')) s.dodge += 0.2;
   s.dodge = Math.min(0.6, s.dodge);
   s.curseRes = Math.min(0.9, s.curseRes);
-  s.gem = Object.fromEntries(EL_ORDER.map(k => [k, 0]));
-  for (const k of JEWELRY) for (const gem of P.gear[k]?.gems ?? []) s.gem[gem.el] += gemQ(gem);
-  s.armor += Math.round(3 * s.gem.earth);
-  s.moveMul = 1 + 0.08 * s.gem.wind;
+  s.gem = {};
+  s.moveMul = 1;
   S = s;
   P.maxHp = P.baseHp + s.hp;
   P.hp = Math.min(P.hp, P.maxHp);
@@ -878,6 +956,15 @@ function recalc() {
       });
     }
     playerHand.userData.trail = w && w.tier >= 1 && blade ? { obj: blade, tip, color: RARITIES[w.tier].color, tier: w.tier } : null;
+    // The blade glows with heat: give it its own materials so nothing else in the dungeon glows along with it.
+    const heatMats = [];
+    playerHand.traverse(o => {
+      if (!o.isMesh) return;
+      o.material = Array.isArray(o.material) ? o.material.map(m => m.clone()) : o.material.clone();
+      for (const m of [o.material].flat()) if (m.emissive) heatMats.push(m);
+    });
+    playerHand.userData.heatMats = heatMats;
+    playerHand.userData.heatTip = blade ? { obj: blade, tip } : null;
   }
   armorLook();
 }
@@ -899,7 +986,7 @@ function weaponMetrics(g, flat = 0) {
   const speedLabel = st.cd <= 0.26 ? 'Very Fast' : st.cd <= 0.37 ? 'Fast' : st.cd <= 0.43 ? 'Medium' : 'Heavy';
   return { st, reach, cd: st.cd, rate: 1 / st.cd, arcLabel, speedLabel, avg, dps, type: s.type, matchup: TYPE_MATCH[s.type] ?? '' };
 }
-const power = g => g.slot === 'weapon' ? weaponMetrics(g).dps : isJewel(g) ? g.sockets * 10 + g.tier : g.s.armor;
+const power = g => g.slot === 'weapon' ? weaponMetrics(g).dps : isJewel(g) ? g.tier * 10 + g.ilvl : g.s.armor;
 
 function affixLines(s) {
   const L = [], pc = v => `${Math.round(v * 100)}%`;
@@ -993,14 +1080,10 @@ function makeJewelModel(g) {
   band.rotation.x = Math.PI / 2;
   band.position.y = 0.05;
   grp.add(band);
-  for (let k = 0; k < g.sockets; k++) {
-    const gem = g.gems?.[k];
-    const m = new THREE.Mesh(new THREE.OctahedronGeometry(amulet ? 0.07 : 0.055), new THREE.MeshStandardMaterial({
-      color: gem ? PALETTE[ELEMENTS[gem.el].color] : '#333344', emissive: gem ? PALETTE[ELEMENTS[gem.el].color] : '#000000', emissiveIntensity: 0.5, roughness: 0.2 }));
-    const a = (k - (g.sockets - 1) / 2) * 0.5;
-    m.position.set(Math.sin(a) * (amulet ? 0.2 : 0.14), 0.12, Math.cos(a) * (amulet ? 0.2 : 0.14));
-    grp.add(m);
-  }
+  const stone = new THREE.Mesh(new THREE.OctahedronGeometry(amulet ? 0.07 : 0.055), new THREE.MeshStandardMaterial({
+    color: PALETTE[RARITIES[g.tier].color], emissive: PALETTE[RARITIES[g.tier].color], emissiveIntensity: 0.5, roughness: 0.2 }));
+  stone.position.set(0, 0.12, amulet ? 0.2 : 0.14);
+  grp.add(stone);
   return grp;
 }
 
@@ -1119,16 +1202,11 @@ function equipHere() {
   if (!item) { msg('There is nothing here to equip.'); return false; }
   const g = item.gear, old = P.gear[g.slot];
   P.gear[g.slot] = g;
-  if (isJewel(g)) {
-    g.gems ??= [];
-    for (const gem of old?.gems?.splice(0) ?? []) (g.gems.length < g.sockets ? g.gems : P.gems).push(gem);
-    fillSockets();
-  }
   levelGroup.remove(item.mesh);
   if (old) { item.gear = old; item.mesh = makeItem(item); levelGroup.add(item.mesh); }
   else { item.taken = true; item.mesh = null; }
   recalc();
-  msg(g.unique ? `Equipped ${g.name}: ${UNIQUES[g.unique].power}.` : isJewel(g) && old ? `Equipped ${g.name}. Your gems move across.` : `Equipped ${g.name}.`);
+  msg(g.unique ? `Equipped ${g.name}: ${UNIQUES[g.unique].power}.` : `Equipped ${g.name}.`);
   if (g.unique) { popup(P.x, P.y, UNIQUES[g.unique].name, 'orange', 2.2); flash(playerMesh, PALETTE.orange, 1.2); }
   burst(P.x, 0.8, P.y, RARITIES[g.tier].color, 24, 2, -3);
   if (!sfx(g.slot === 'weapon' ? 'unsheathe' : 'chainmail', 0.6)) sound(392, 0.1, 'square', 784, 0.06);
@@ -1137,16 +1215,23 @@ function equipHere() {
   return true;
 }
 
+// Break gear down in the torch's flame: what it's made of comes out as salts, plus a little gold.
 function scrapHere() {
   const item = gearHere();
   if (!item) return;
-  const n = Math.round(item.gear.value * (1 + S.gold));
+  const y = salvageYield(item.gear), n = Math.round(item.gear.value * 0.25 * (1 + S.gold));
   gold += n;
   item.taken = true;
   levelGroup.remove(item.mesh);
   item.mesh = null;
-  msg(`Scrapped ${item.gear.name} for ${n} gold.`);
-  popup(P.x, P.y, `+${n} gold`, 'yellow');
+  let k = 0;
+  for (const [el, c] of Object.entries(y)) {
+    P.salts[el] = (P.salts[el] ?? 0) + c;
+    setTimeout(() => popup(P.x, P.y, `+${c} ${SALT[el].name}`, SALT[el].color, 1.8 + k * 0.3), k * 120);
+    elemBurst(SALT[el].vis, item.x, item.y, 0.4);
+    k++;
+  }
+  msg(`Broke down ${item.gear.name}: ${yieldText(y)}, ${n} gold.`);
   sfx('scrap', 0.5);
   if (!sfx('coins', 0.5)) { noise(0.2, 0.15, 1200); sound(988, 0.06, 'square', 1318, 0.05); }
 }
@@ -1166,16 +1251,11 @@ function lootCard() {
   $('loot').classList.toggle('unique', !!g.unique);
   const li = l => `<li${l.startsWith('CURSED') ? ' class="cursed"' : ''}>${l}</li>`;
   const affixes = affixLines(g.s);
-  const scrapVal = Math.round(g.value * (1 + S.gold));
+  const scrapVal = Math.round(g.value * 0.25 * (1 + S.gold)), yields = yieldText(salvageYield(g));
   let body = '', cmp = '';
 
   if (isJewel(g)) {
-    const sp = old && pieceSpell(old);
-    body = `<div class="sgrid"><div><span>Sockets</span><b>${Array.from({ length: g.sockets }, () => gemPip(null)).join('')} ${g.sockets}</b></div></div>
-      <div class="match">Two gems in one piece fuse into a spell; a third empowers it.</div>`;
-    cmp = `${old ? `Worn: <span style="color:var(--${RARITIES[old.tier].color})">${old.name}</span>` : 'Empty slot'}
-      <div class="cmprow"><span>Sockets ${old?.sockets ?? 0}→${g.sockets} ${fmtDelta(g.sockets - (old?.sockets ?? 0), d => `${d}`)}</span>
-      ${old?.gems?.length ? `<span>Your ${old.gems.length} gem${old.gems.length > 1 ? 's' : ''} move across${sp ? ` (${sp.S.name})` : ''}</span>` : ''}</div>`;
+    cmp = `${old ? `Worn: <span style="color:var(--${RARITIES[old.tier].color})">${old.name}</span>` : 'Empty slot'}`;
   } else if (g.slot === 'weapon') {
     const m = weaponMetrics(g, S.flat), om = weaponMetrics(old, S.flat);
     const traits = [];
@@ -1230,13 +1310,13 @@ function lootCard() {
     ${body}
     ${affixes.length ? `<ul>${affixes.map(li).join('')}</ul>` : ''}
     <div class="cmp">${cmp}</div>
-    <div class="keys"><span class="key">G</span> equip · <span class="key">X</span> scrap for ${scrapVal} gold</div>`;
+    <div class="keys"><span class="key">G</span> equip · <span class="key">X</span> break down: ${yields}</div>`;
 }
 
 function gearList() {
   $('gear').innerHTML = ['weapon', ...SLOTS, ...JEWELRY].map(slot => {
     const g = P.gear[slot];
-    const tag = g ? (slot === 'weapon' ? `${weaponMetrics(g, S.flat).dps.toFixed(1)} dps` : isJewel(g) ? Array.from({ length: g.sockets }, (_, k) => gemPip(g.gems[k])).join('') : `${g.s.armor} arm`) : '';
+    const tag = g ? (slot === 'weapon' ? `${weaponMetrics(g, S.flat).dps.toFixed(1)} dps` : isJewel(g) ? '' : `${g.s.armor} arm`) : '';
     return `<div><span>${slot === 'weapon' ? 'Weapon' : slot}</span> ${g ? `<b style="color:var(--${RARITIES[g.tier].color})">${g.name}</b><span class="gs">${tag}</span>` : '<i>none</i>'}</div>`;
   }).join('');
   if (!$('sheet').classList.contains('show')) return;
@@ -1261,7 +1341,7 @@ function gearList() {
     `Roll ${rollCd.toFixed(2)}s`,
   ].filter(Boolean);
 
-  $('sheet').innerHTML = `<h3>EQUIPMENT <small>I / Tab to close</small></h3>
+  $('sheet').innerHTML = `<h3>LIBER IGNIS <small>I / Tab to close</small></h3>
     <div class="sec">Offense · ${w ? w.base : 'Unarmed'} (${m.st.name})</div>
     <div class="sgrid">
       <div><span>Damage</span><b>${S.min + S.flat}-${S.max + S.flat} ${S.type}</b></div>
@@ -1280,14 +1360,14 @@ function gearList() {
       <div><span>Sight</span><b>${sight()} tiles</b></div>
     </div>
     <div class="tags">${tags.map(t => `<span class="tag">${t}</span>`).join('')}</div>
-    ${jewelSheet()}
+    ${liberSheet()}
     <div class="sec">Equipped Gear</div>` +
     ['weapon', ...SLOTS, ...JEWELRY].map(slot => {
       const g = P.gear[slot];
       if (!g) return `<div class="it"><div class="ithd"><span style="opacity:.45">${slot === 'weapon' ? 'Weapon' : slot}: empty</span></div></div>`;
       const statLine = slot === 'weapon'
         ? `${g.s.min}-${g.s.max} ${g.s.type} · ${weaponMetrics(g, S.flat).dps.toFixed(1)} DPS · ${weaponMetrics(g).cd}s · reach ${weaponMetrics(g).reach.toFixed(1)}`
-        : isJewel(g) ? `${g.sockets} socket${g.sockets > 1 ? 's' : ''}` : `Armor ${g.s.armor}`;
+        : isJewel(g) ? 'Trinket' : `Armor ${g.s.armor}`;
       const aff = affixLines(g.s);
       return `<div class="it">
         <div class="ithd"><b style="color:var(--${RARITIES[g.tier].color})">${g.name}</b><span>${slot === 'weapon' ? g.base : slot} · iLvl ${g.ilvl}</span></div>
@@ -1297,118 +1377,71 @@ function gearList() {
     }).join('');
 }
 
-const pryCost = () => 8 + floorNo * 3;
-function jewelSheet() {
-  let h = `<div class="sec">Jewelry &amp; Gems <span style="float:right;text-transform:none;letter-spacing:0">click a socketed gem to pry it out (${pryCost()}g)</span></div>`;
-  JEWELRY.forEach((slot, i) => {
-    const g = P.gear[slot];
-    if (!g) { h += `<div class="jw" style="opacity:.5">${slot}: none yet. Amulets drop from foes and chests.</div>`; return; }
-    const sp = pieceSpell(g);
-    const pips = Array.from({ length: g.sockets }, (_, k) => g.gems[k] ? gemPip(g.gems[k], ` data-act="pry" data-p="${slot}" data-k="${k}" title="${gemName(g.gems[k])}: click to pry out"`) : gemPip(null)).join('');
-    h += `<div class="jw" style="--c:var(--${sp ? sp.color : 'foreground'})"><b style="color:var(--${RARITIES[g.tier].color})">${g.name}</b> ${pips}
-      <div class="sp">${sp ? `[${4 + i}] ${spellLine(sp)} <small>${sp.S.desc}. ${Math.round(sp.S.dmg * sp.power)} dmg · ${sp.S.cd}s${sp.fx.length ? ` · ${sp.fx.map(f => FX_NAME[f]).join(', ')}` : ''}</small>`
-        : `<small>${g.gems.length === 1 && g.sockets > 1 ? 'Add one more gem to forge a spell' : g.sockets < 2 ? 'One socket: passive only' : 'Socket two gems to forge a spell'}</small>`}</div></div>`;
-  });
-  const passives = EL_ORDER.filter(k => S.gem?.[k]).map(k => `<li style="color:var(--${ELEMENTS[k].color})">${ELEMENTS[k].passive(S.gem[k])}</li>`);
-  if (passives.length) h += `<ul>${passives.join('')}</ul>`;
-  if (P.gems.length) {
-    h += `<div class="sec">Gem Pouch</div><div class="pouch">` + P.gems.map((gem, i) => `<span class="pg">${gemPip(gem)}${gemName(gem)}` +
-      JEWELRY.filter(k => P.gear[k] && P.gear[k].gems.length < P.gear[k].sockets).map(k => `<button data-act="sock" data-i="${i}" data-p="${k}">→ ${k}</button>`).join('') + `</span>`).join('') + `</div>`;
+// The Liber Ignis: your salts, your torch mix, and every reaction you have discovered.
+const liberPages = () => saved.get('liber', []);
+function liberSheet() {
+  const [A, B] = P.mix, bl = P.blade;
+  let h = `<div class="sec">The Torch</div>
+    <div class="jw">Burning <b style="color:${SALT[A].flame}">${SALT[A].name}</b>${B ? ` + <b style="color:${SALT[B].flame}">${SALT[B].name}</b>` : ''}
+      <div class="sp">[3] ${burstName(A, B)} <small>${FORMS[SALT[B ?? A].form].shape} · marks ${SALT[B ?? A].name} · costs ${HEAT.burst} heat</small></div>
+      <div class="sp"><small>Blade infused with ${bl.filter(Boolean).map(k => SALT[k].name).join(' + ')} · marks ${SALT[bl[0]].name} · ${heatTier(P.heat) >= 2 ? 'effects active' : 'needs HOT for effects and reactions'}</small></div></div>
+    <div class="sec">Salts</div><div style="opacity:.7;font-size:12px;margin:-2px 0 4px">① sets the first salt (blade, marks) · ② the second (burst form, marks)</div><div class="pouch">`;
+  for (const k of SALT_KEYS) {
+    const E = SALT[k], n = k === 'pitch' ? '∞' : P.salts[k] ?? 0;
+    if (k !== 'pitch' && !n && !liberPages().includes(k)) { h += `<span class="pg" style="opacity:.35">??? <small>${FAMILIES[E.fam].name}</small></span>`; continue; }
+    const on = k === A ? ' ①' : k === B ? ' ②' : '';
+    h += `<span class="pg" title="${E.text}"><i class="gem" style="--c:${E.flame}"></i><b style="color:${E.flame}">${E.name}</b> ${n}${on} <small>${FAMILIES[E.fam].name} · ${E.short} · ${FORMS[E.form].noun}</small>` +
+      (n ? `<button data-act="mixA" data-k="${k}">①</button>${k !== A ? `<button data-act="mixB" data-k="${k}">②</button>` : ''}` : '') + `</span>`;
   }
-  return h;
+  h += `${B ? '<button data-act="mixB" data-k="">clear ②</button>' : ''}</div><div class="sec">Reactions <span style="float:right;text-transform:none;letter-spacing:0">strike a foe marked by a different salt</span></div><ul>`;
+  const pages = liberPages();
+  for (const [key, R] of Object.entries(REACTIONS)) {
+    const [f1, f2] = key.split('+');
+    const fams = `${FAMILIES[f1].name} + ${FAMILIES[f2].name}`;
+    h += pages.includes(key) ? `<li><b style="color:var(--${R.color})">${R.name}</b> <small>(${fams})</small>: ${R.text}</li>` : `<li style="opacity:.45">??? <small>(${fams})</small>: not yet discovered</li>`;
+  }
+  return h + '</ul>';
 }
 
 function sheetAct(el) {
-  const act = el.dataset.act, g = P.gear[el.dataset.p];
-  if (!g) return;
-  if (act === 'pry') {
-    const gem = g.gems[+el.dataset.k];
-    if (!gem) return;
-    if (gold < pryCost()) { msg(`Prying out a gem costs ${pryCost()} gold.`); sfx('error', 0.4) || sound(150, 0.1, 'square', 110, 0.04); return; }
-    gold -= pryCost(); goldSpent += pryCost();
-    g.gems.splice(+el.dataset.k, 1);
-    P.gems.push(gem);
-    msg(`You pry the ${gemName(gem)} free (-${pryCost()} gold).`);
-    sound(700, 0.08, 'square', 400, 0.05);
-  } else if (act === 'sock') {
-    const gem = P.gems[+el.dataset.i];
-    if (!gem || g.gems.length >= g.sockets) return;
-    P.gems.splice(+el.dataset.i, 1);
-    socketInto(g, gem);
+  const act = el.dataset.act, k = el.dataset.k;
+  if (act === 'mixA' && SALT[k]) { P.mix[0] = k; if (P.mix[1] === k) P.mix[1] = null; }
+  else if (act === 'mixB') P.mix[1] = SALT[k] && k !== P.mix[0] ? k : null;
+  else return;
+  sound(520, 0.06, 'triangle', 780, 0.04);
+  msg(`The torch burns ${mixName()}. Burst: ${burstName(P.mix[0], P.mix[1])}.`);
+  computeVisible(); refreshFog();
+  updateHud(); gearList(); save();
+}
+
+// Salt bundles offered by chests, shrines and guardians: rarer salts come in smaller pinches.
+function rollSalts(bonus = 0) {
+  const w = k => [4, 1.6 + floorNo * 0.12, 0.5 + floorNo * 0.12 + bonus * 3][SALT[k].rare];
+  const pool = SALTS.slice(), out = [];
+  while (out.length < 3 && pool.length) {
+    let r = random() * pool.reduce((t, k) => t + w(k), 0), i = 0;
+    while ((r -= w(pool[i])) > 0 && i < pool.length - 1) i++;
+    const el = pool.splice(i, 1)[0];
+    out.push({ el, n: [3, 2, 1][SALT[el].rare] + int(2) + Math.round(bonus * 4) });
   }
-  recalc(); updateHud(); save();
+  return { kind: 'salt', opts: out };
 }
-
-// A gem clicks into place; if it completes a pair, a spell is born.
-function socketInto(g, gem) {
-  const before = pieceSpell(g)?.key;
-  g.gems.push(gem);
-  const sp = pieceSpell(g);
-  sound(1046, 0.1, 'triangle', 1568, 0.06);
-  if (sp && sp.key !== before) {
-    const i = JEWELRY.indexOf(g.slot);
-    popup(P.x, P.y, `NEW SPELL: ${sp.S.name}`, sp.color, 2.4);
-    popups.at(-1).el.classList.add('big');
-    msg(`Your ${g.slot.toLowerCase()} hums: ${sp.S.name}! Press ${4 + i} to cast. ${sp.S.desc}.`);
-    burst(P.x, 1, P.y, sp.color, 30, 3, -2);
-    burst(P.x, 1, P.y, sp.color2, 30, 3, -2);
-    [523, 784, 1046, 1568].forEach((f, k) => setTimeout(() => sound(f, 0.2, 'sine', f, 0.06), k * 70));
-  } else if (sp && g.gems.length === 3) popup(P.x, P.y, `${sp.S.name} empowered!`, ELEMENTS[gem.el].color, 2.2);
+function saltPreview(o) {
+  const E = SALT[o.el], A = P.mix[0];
+  if (!(P.salts[o.el] > 0) && !liberPages().includes(o.el)) return `New salt! Burst form: ${FORMS[E.form].noun}`;
+  return o.el === A ? `Feeds your blade's ${E.short}` : `With ${SALT[A].name}: ${burstName(A, o.el)} · ${REACTIONS[reactKey(SALT[A].fam, E.fam)].name}`;
 }
-
-function fillSockets() {
-  for (const k of JEWELRY) {
-    const g = P.gear[k];
-    while (g && g.gems.length < g.sockets && P.gems.length) socketInto(g, P.gems.shift());
-  }
+function grantSalt(k, n, why) {
+  P.salts[k] = (P.salts[k] ?? 0) + n;
+  learnPage(k);
+  popup(P.x, P.y, `+${n} ${SALT[k].name}`, SALT[k].color, 2.4);
+  if (why) msg(`${why} ${n} ${n === 1 ? 'pinch' : 'pinches'} of ${SALT[k].name.toLowerCase()}. ${SALT[k].text}`);
 }
-
-// Three Chipped gems of one element fuse into a single Flawless one.
-function fuseGems() {
-  for (const el of EL_ORDER) {
-    const refs = [];
-    for (const k of JEWELRY) for (const gem of P.gear[k]?.gems ?? []) if (gem.el === el && !gem.q) refs.push({ arr: P.gear[k].gems, gem });
-    for (const gem of P.gems) if (gem.el === el && !gem.q) refs.push({ arr: P.gems, gem });
-    while (refs.length >= 3) {
-      const keep = refs.shift();
-      const gone = [refs.pop(), refs.pop()];
-      for (const r of gone) r.arr.splice(r.arr.indexOf(r.gem), 1);
-      keep.gem.q = 1;
-      popup(P.x, P.y, `FUSED: Flawless ${ELEMENTS[el].name}`, ELEMENTS[el].color, 2.6);
-      popups.at(-1).el.classList.add('big');
-      msg(`Three ${ELEMENTS[el].name} gems fuse into one Flawless gem.`);
-      burst(P.x, 1, P.y, ELEMENTS[el].color, 50, 3.5, -2);
-      [392, 523, 659, 784].forEach((f, k) => setTimeout(() => sound(f, 0.25, 'triangle', f * 2, 0.06), k * 80));
-    }
-  }
-  fillSockets();
-}
-
-function addGem(gem) {
-  P.gems.push(gem);
-  fillSockets();
-  fuseGems();
-  recalc();
-}
-
-function rollGems(bonus = 0) {
-  const pool = EL_ORDER.slice(), out = [];
-  while (out.length < 3) out.push({ el: pool.splice(int(pool.length), 1)[0], q: random() < Math.min(0.45, 0.03 * floorNo + bonus) ? 1 : 0 });
-  return { kind: 'gem', opts: out };
-}
-
-// What a gem would do if you took it: shown on the chest cards.
-function gemPreview(gem) {
-  const chipped = [...JEWELRY.flatMap(k => P.gear[k]?.gems ?? []), ...P.gems].filter(g => g.el === gem.el && !g.q).length;
-  if (!gem.q && chipped === 2) return 'Completes a set: fuses into a Flawless gem!';
-  for (const k of JEWELRY) {
-    const g = P.gear[k];
-    if (!g || g.gems.length >= g.sockets) continue;
-    if (g.gems.length === 1) return `${k}: forges ${SPELLS[pairKey(g.gems[0].el, gem.el)].name}`;
-    if (g.gems.length === 2) { const sp = pieceSpell(g); return `${k}: empowers ${sp.S.name}${sp.S.fx.includes(ELEMENTS[gem.el].mod) || gem.el === sp.a || gem.el === sp.b ? '' : ` with ${FX_NAME[ELEMENTS[gem.el].mod]}`}`; }
-    return `Sockets into your ${k.toLowerCase()}`;
-  }
-  return 'Goes to your gem pouch';
+function learnPage(key) {
+  const pages = liberPages();
+  if (pages.includes(key)) return false;
+  saved.set('liber', [...pages, key]);
+  return true;
 }
 
 // ---------- spells: the shapes gem pairs cast, and the elemental effects they carry ----------
@@ -1630,6 +1663,7 @@ function emit(x, y, z, vx, vy, vz, color, life = 0.6, grav = 0, size = 0.11, cur
   col[p * 3] = c.r; col[p * 3 + 1] = c.g; col[p * 3 + 2] = c.b;
 }
 function clearSpells() {
+  clearGround();
   for (const s of spells) for (const m of s.meshes ?? []) scene.remove(m);
   for (const f of spellFxMeshes) scene.remove(f.mesh);
   spells = []; spellFxMeshes = [];
@@ -1891,6 +1925,10 @@ function spellHit(e, cast, dmg = cast.dmg, sx = P.x, sy = P.y, quiet = false) {
     else attackEnemy(e, Math.max(1, Math.round(dmg)), cast.color);
   }
   if (e.hp > 0) { applyFx(e, cast.fx, sx, sy, cast); if (KINDS[e.kind].boss) addPoise(e, 4); }
+  if (cast.salts && e.hp > 0) {
+    for (const k of cast.salts) applySalt(e, k, dmg, false, 'burst');
+    if (cast.markEl) tryReact(e, cast.markEl, cast.power ?? 1);
+  }
   if (!cast.haz) hazardHit(e.x, e.y, 0.3, cast.els);
 }
 
@@ -1979,13 +2017,9 @@ function spellSound(els, vol = 1) {
   if (els[1] && els[1] !== els[0]) setTimeout(() => elemSound(els[1], vol * 0.8), 55);
 }
 
-function castSpell(i) {
-  const piece = P.gear[JEWELRY[i]], sp = pieceSpell(piece);
-  if (!sp) { msg(piece ? `Socket two gems into your ${JEWELRY[i].toLowerCase()} to forge a spell.` : `You have no ${JEWELRY[i].toLowerCase()} yet.`); sfx('error', 0.4) || sound(150, 0.08, 'square', 120, 0.04); return; }
-  if (P.spellCd[i] > 0.05) { msg(`${sp.S.name} ready in ${P.spellCd[i].toFixed(1)}s.`); sfx('error', 0.4) || sound(150, 0.08, 'square', 120, 0.04); return; }
-  if (P.spellDash) return;
-  const S = sp.S, cast = { S, fx: sp.fx, dmg: S.dmg * sp.power, color: sp.color, color2: sp.color2, els: [sp.a, sp.b], drained: 0 };
-  P.spellCd[i] = S.cd;
+// Cast a burst shape: bolt, nova, rain, zone, cone, chain, lance, dash or orbit.
+function castShape(S, cast) {
+  const sp = { color: cast.color, color2: cast.color2 };
   timePulse = Math.max(timePulse, 0.4);
   const tgt = spellAim(S.range ?? 7);
   if (tgt) P.face = Math.atan2(tgt.x - P.x, tgt.y - P.y);
@@ -2263,26 +2297,12 @@ function updateSpells(wdt, dt) {
   }
 }
 
-// Gem passives that fire on your melee hits.
-function gemProcs(e) {
-  const G = S.gem;
-  if (!G || e.hp <= 0) return;
-  const cast = { fx: [], color: 'yellow', color2: 'yellow', drained: 0, dmg: 0 };
-  if (G.fire && random() < 0.12 * G.fire) { applyFx(e, ['burn']); popup(e.x, e.y, 'ablaze', 'red', 2.1); elemSound('fire', 0.45); }
-  if (G.frost && random() < 0.2 * G.frost) { applyFx(e, ['slow']); popup(e.x, e.y, 'chilled', 'cyan', 2.1); elemSound('frost', 0.45); }
-  if (G.poison && random() < 0.18 * G.poison) { applyFx(e, ['poison']); popup(e.x, e.y, 'poisoned', 'green', 2.1); elemSound('poison', 0.45); }
-  if (G.lightning && random() < 0.12 * G.lightning) {
-    let best = null, bd = 3.4;
-    for (const o of enemies) { if (o === e || o.hp <= 0) continue; const d = Math.hypot(o.x - e.x, o.y - e.y); if (d < bd && rayClear(e.x, e.y, o.x, o.y)) { bd = d; best = o; } }
-    if (best) { lightningArc(e.x, e.y, best.x, best.y); cast.fx = ['shock']; cast.els = ['lightning']; spellHit(best, cast, 2 + Math.floor(floorNo / 3), e.x, e.y); elemSound('lightning', 0.55); }
-  }
-}
-
 function strike(e, mult = 1, extra = 0, dx = 0, dy = 0, opts = {}) {
   const boss = KINDS[e.kind].boss;
   if (boss && !arena?.locked) { popup(e.x, e.y, 'warded', 'cyan', 3.2); return; }
   if (boss && e.breakT > 0) mult *= 1.5;
-  if (e.elite === 'ironclad' && e.hp > 0 && !(e.stun > 0) && !opts.heavy && !opts.forceCrit && opts.tag !== 'LUNGE') {
+  const tiHot = heatTier(P.heat) >= 2 && P.blade.includes('titanium');
+  if (e.elite === 'ironclad' && e.hp > 0 && !(e.stun > 0) && !opts.heavy && !opts.forceCrit && opts.tag !== 'LUNGE' && !tiHot) {
     const from = Math.atan2(P.x - e.x, P.y - e.y);
     if (Math.abs(angleDiff(e.guardFace ?? from, from)) < 1.25) {
       e.awake = true;
@@ -2300,20 +2320,26 @@ function strike(e, mult = 1, extra = 0, dx = 0, dy = 0, opts = {}) {
   if (opts.tag && e.hp > 0) popup(e.x, e.y, opts.tag, 'cyan', 2.05);
   for (let h = 0; h < swings && e.hp > 0; h++) {
     const res = RESIST[e.kind];
-    let d = (S.min + int(S.max - S.min + 1) + S.flat + extra) * res[S.type];
+    let d = (S.min + int(S.max - S.min + 1) + S.flat + extra) * (tiHot ? Math.max(1, res[S.type]) : res[S.type]);
     if (S.blunt) d += S.blunt * res.blunt;
     if (S.fury && P.hp < P.maxHp / 2) d *= 1 + S.fury;
     if (S.vsFull && e.hp === e.maxHp) d *= 1 + S.vsFull;
     if (S.vsBeast && (e.kind === 'rat' || e.kind === 'brute' || e.kind === 'ogre')) d *= 1 + S.vsBeast;
     if (S.vsBone && (e.kind === 'skel' || e.kind === 'archer' || e.kind === 'warden' || e.kind === 'lich')) d *= 1 + S.vsBone;
-    d *= mult * comboMult();
+    // Heat is spent once per swing, however many foes it catches; every foe in the swing feels the same heat.
+    if (P.heatSpentAt !== clock) { P.heatSnap = P.heat; P.heat = Math.max(0, P.heat - HEAT.perHit * (opts.heavy ? 1.5 : 1)); P.heatSpentAt = clock; }
+    const hv = P.heatSnap ?? P.heat;
+    d *= mult * comboMult() * heatMult(hv);
+    if (clock < (e.corrodeUntil ?? 0)) d *= 1 + 0.15 * (e.corrode ?? 0);
+    if (opts.heavy && e.brittle > clock) { d *= 2; popup(e.x, e.y, 'CRACKED', 'green', 2.3); }
     if (heightAt(P.x, P.y) > heightAt(e.x, e.y) + 0.3) d *= 1.2;   // high ground
-    const crit = opts.forceCrit || random() < S.crit;
+    const crit = opts.forceCrit || random() < S.crit + (e.beacon > clock ? 0.25 : 0);
     if (crit) d *= S.critMult;
     if (h === 1) popup(P.x, P.y, 'double strike', 'accent', 2);
-    attackEnemy(e, Math.max(1, Math.round(d)), crit ? 'yellow' : 'foreground', crit);
+    const tier = heatTier(hv);
+    attackEnemy(e, Math.max(1, Math.round(d)), crit ? 'yellow' : tier >= 2 ? SALT[P.blade[0]].color : tier === 0 ? 'muted' : 'foreground', crit);
+    bladeHit(e, d, tier, hv);
     addCombo();
-    gemProcs(e);
     if (uniq('mitts') && random() < 0.15) {
       const n = Math.round((2 + floorNo) * (1 + S.gold));
       gold += n;
@@ -2354,7 +2380,7 @@ function strike(e, mult = 1, extra = 0, dx = 0, dy = 0, opts = {}) {
   }
 }
 
-function comboMult() { return 1 + Math.min(0.3, Math.floor(combo.n / 5) * 0.06); }
+function comboMult() { return 1; }   // heat, not mashing, makes blows hit harder
 
 function addCombo() {
   const before = comboMult();
@@ -2412,7 +2438,7 @@ const popups = [], arrows = [];
 const G = {}, M = {};
 const tileOf = new Int32Array(W * H), wallOf = new Int32Array(W * H);
 const camFocus = new THREE.Vector3();
-let camOffset = new THREE.Vector3(0, 11.5, 6.5);
+let camOffset = new THREE.Vector3(0, 11.5, 6.5), camDist = 20;
 
 // ---------- art ----------
 function stoneTexture(kind) {
@@ -2818,6 +2844,17 @@ function makeItem(item) {
     m.position.set(item.x, 0, item.y);
     m.rotation.y = (item.x * 7 + item.y * 3) % 6;
     return m;
+  }
+  if (ART.ready && (item.kind === 'food' || item.kind === 'jar' || item.kind === 'page')) {
+    const g = item.kind === 'food' ? prop('plateFoodA', 0.42) : item.kind === 'page' ? prop('bookTan', 0.7) : prop(SALT[item.el]?.rare ? 'bottleGreenC' : 'bottleBrownB', 0.5);
+    if (item.kind === 'jar') {
+      // A jar of salt glows its flame colour.
+      const glow = new THREE.Sprite(M.haloMat.clone()); glow.material.color.set(SALT[item.el].flame); glow.material.opacity = 0.55; glow.scale.setScalar(0.55); glow.position.y = 0.25; g.add(glow);
+    }
+    if (item.kind === 'page') g.rotation.z = 0;
+    g.position.set(item.x, heightAt(item.x, item.y), item.y);
+    g.rotation.y = (item.x * 7 + item.y * 3) % 6;
+    return g;
   }
   if (ART.ready) {
     const g = item.kind === 'potion' ? prop('bottle', 0.55) : item.kind === 'gold' ? prop('coins', 0.45) : prop(item.vault ? 'chestGold' : 'chest', 0.4);
@@ -3399,52 +3436,173 @@ const FLOOR_DECOR = { barrel: 0.55, box: 0.55, pillar: 0.25, barrelLarge: 0.3, k
   column: 0.5, rubble: 0.13, bed: 0.3, bedFrame: 0.3, chair: 0.4, stool: 0.45, tableLong: 0.22, tableBroken: 0.22, tableCloth: 0.3,
   coinStack: 0.3, candles3: 0.5, candleLit: 0.45, barrelStack: 0.3, barrelDeco: 0.3, kegDeco: 0.25, boxLarge: 0.4, trunkLarge: 0.4, plates: 0.4, bottleGreen: 0.5 };
 WALL_DECOR.swordShieldGold = [0.28, 0.55];
+WALL_DECOR.swordShieldBroken = [0.28, 0.55];
+// Furniture from the Dungeon Remastered source file (KayKit, CC0): scale per model, in tiles per model unit.
+Object.assign(FLOOR_DECOR, {
+  tableMedFood: 0.32, tableSmallA: 0.5, tableSmallB: 0.5, tableSmallC: 0.5, tableLongB: 0.24, tableLongC: 0.24, tableLongCloth: 0.24,
+  tableLongClothFood: 0.24, tableMedClothFood: 0.32, tableMedCloth: 0.32, plateFoodA: 0.4, plateFoodB: 0.4, bucket: 0.4, bucketPicks: 0.38,
+  barrelSmall: 0.45, bottleBrown: 0.5, bottleGreenL: 0.5, bottleBrownB: 0.45, bottleGreenC: 0.42, bench: 0.32, stoolRound: 0.45,
+  tableRound: 0.34, tableRoundL: 0.3, post: 0.22, barrier: 0.24, barrierColumn: 0.24, bookcaseA: 0.24, bookcaseB: 0.24, bookcaseS: 0.3,
+  shelvesDeco: 0.32, bookBrown: 0.6, bookTan: 0.6, bunk: 0.3, bedA: 0.3, bedB: 0.3, crateDeco: 0.38, boxSmallDeco: 0.4, candleThin: 0.5,
+  rocksGold: 0.3, pickaxe: 0.4,
+  rocksSmall: 0.2, candleSingle: 0.42, candleMelted: 0.42, bookGrey: 0.6, coin: 0.6, plateSmall: 0.55, plateSingle: 0.38, bottleSmallG: 0.4, keySmall: 0.45, rubbleHalf: 0.09,
+});
+// How far furniture set against a wall is pushed toward it, so bookcases sit flush instead of mid-tile.
+const WALL_PUSH = { bookcaseA: 0.42, bookcaseB: 0.4, bookcaseS: 0.4, shelvesDeco: 0.34, bunk: 0.04, bedA: 0.04, bedB: 0.04, bench: 0.28,
+  crateDeco: 0.2, tableSmallA: 0.22, tableSmallC: 0.22, barrelSmall: 0.24, bucket: 0.26, kegDeco: 0.18, trunkLarge: 0.16 };
+// ---------- hand-made rooms ----------
+// Each room is a grid of the floor inside its walls, one character per tile, read left to right, top to bottom.
+// The generator reserves a box exactly this size (turned and mirrored at random), carves it, links it with
+// corridors, then stamps everything below. Furniture never seals the level off: a piece that would is skipped.
+//   .  floor                      #  solid rock (keep these rare: corridors may cut through them)
+//   furniture that blocks:        B  bookcase against the wall     H  free-standing bookcase, long side left-right
+//     K  shelves against the wall  T  worktable with food           t  small table      Q  reading desk with candles
+//     =  banquet table, left-right R  round table                   b  bunk bed against the wall   d  single bed against the wall
+//     L  footlocker against wall   x  crates and boxes              r  barrel or keg    u  water bucket
+//     P  training post             -  fence, left-right             :  fence, up-down   O  stone column
+//   walk-through pieces:          n  bench (faces down)           m  bench (faces up)  h  chair (faces the nearest table)
+//     o  stool                     c  candles                       k  books on the floor
+//   hung on the nearest wall:     *  sconce (to relight)           W  sword and shield  F  banner   Y  wall shelf
+//   pickups and the like:         f  food   j  salt jar   J  rare salt jar   p  torn page   g  gold   w  weapon   a  armour
+//     ~  water                     !  powder keg                    e  a foe            s  a skeleton
+// themes: how likely the room is on each depth (missing = never). type: the room kind for floors, walls and flavour text.
+const PREFABS = {
+  kitchen: { name: "The Lamplighters' Kitchen", type: 'kitchen', themes: { 'The Old Halls': 1, 'The Flooded Cellars': 1.2, 'The Barracks': 1 }, grid: `
+K K u ~ ~ x r r .
+* . . ~ . . . . .
+t . T . . T . . t
+t . . f . . . . t
+. . o . . . o . *
+. r x . j . . x x` },
+  dining: { name: 'The Long Table', type: 'feast', themes: { 'The Old Halls': 1, 'The Barracks': 1.4 }, grid: `
+F . . . * . . . . F
+. o R . . . . R o .
+. n n n n n n n n .
+h = = = = = = = = h
+. m m m m m m m m .
+. . . . f . . g . .
+r . . . . * . . . r` },
+  sparring: { name: 'The Sparring Hall', type: 'sparring', themes: { 'The Barracks': 1.6, 'The Old Halls': 0.6 }, grid: `
+W . . . W . . . W
+. P - - . - - P .
+. : . . . . . : .
+* . . s . s . . *
+. : . . . . . : .
+. P - - . - - P .
+n . . w . . . . n` },
+  dormitory: { name: 'The Dormitory', type: 'barracks', themes: { 'The Barracks': 1.5, 'The Old Halls': 0.5 }, grid: `
+b . b . W . b . b
+L . L . . . L . L
+. . . . . . . . .
+* . . o t o . . *
+. . . . . . . . .
+b . b . a . b . b` },
+  archive: { name: "The Lamplighters' Archive", type: 'library', themes: { 'The Old Halls': 1.2, 'The Barracks': 0.6, 'The Ossuary': 0.8 }, grid: `
+B B B B . B B B B
+. . . . . . . . .
+. H H . c . H H .
+* . . . Q . . . *
+. H H . p . H H .
+. . . . . . . . .
+B B o . . . o B B` },
+  study: { name: "The Alchemist's Study", type: 'alchemy', themes: { 'The Old Halls': 0.8, 'The Flooded Cellars': 1, 'The Ossuary': 1 }, grid: `
+K K . u ~ . K K
+. . . . ~ . . .
+r . t . . t . j
+* . . j . . . *
+. o . . . . J .
+x . c . . c . r` },
+  chapel: { name: 'The Flooded Chapel', type: 'chapel', themes: { 'The Flooded Cellars': 1.6, 'The Ossuary': 0.8, 'The Old Halls': 0.4 }, grid: `
+O . . . * . . . O
+. . c . . . c . .
+. . ~ ~ ~ ~ ~ . .
+* . ~ ~ ~ ~ ~ . *
+. . ~ ~ ~ ~ ~ . .
+. . c . e . c . .
+O . . . J . . . O` },
+  stores: { name: 'The Undercroft Stores', type: 'storeroom', themes: { 'The Flooded Cellars': 1.4, 'The Old Halls': 0.8, 'The Barracks': 0.6 }, grid: `
+x x . x x . x x
+* . . . . . . .
+x . x x . x x .
+. . . . j . . .
+. x x . ! x . x
+r . . . . . . r` },
+};
+for (const P of Object.values(PREFABS)) P.rows = P.grid.trim().split('\n').map(l => l.trim().split(/\s+/));
+// A copy of a prefab turned by q quarter turns (and mirrored), with the matrix that maps its directions.
+function prefabVariant(P, q, flip) {
+  let rows = P.rows.map(r => r.slice()), m = [1, 0, 0, 1];      // [a, b, c, d]: x' = a x + b y, y' = c x + d y
+  if (flip) { rows = rows.map(r => r.reverse()); m = [-1, 0, 0, 1]; }
+  for (let k = 0; k < q; k++) {                                    // a clockwise quarter turn: (x, y) -> (-y, x)
+    const h = rows.length, w = rows[0].length;
+    rows = Array.from({ length: w }, (_, y) => Array.from({ length: h }, (_, x) => rows[h - 1 - x][y]));
+    m = [-m[2], -m[3], m[0], m[1]];
+  }
+  return { key: Object.keys(PREFABS).find(k => PREFABS[k] === P), P, rows, w: rows[0].length, h: rows.length, m };
+}
+const FORCE_ROOM = (location.hash.match(/room=(\w+)/) ?? [])[1];
+
+// A line when you first walk into each kind of room on a floor.
+const ROOM_FLAVOR = {
+  chapel: 'A flooded chapel. The water is still, and very cold.',
+  kitchen: 'An old kitchen. Salt on the boards, and something left on the plates.',
+  feast: 'A dining hall. The places are still set, as if the order only just left the table.',
+  sparring: 'A sparring hall. The posts are scarred, and something here is still practising.',
+  barracks: 'Barracks. Rows of cold bunks, and footlockers nobody came back for.',
+  library: 'A library. The Lamplighters wrote down what they knew about fire.',
+  alchemy: "An alchemist's workroom. Jars of salts still line the shelves.",
+  storeroom: 'A storeroom, stacked to the rafters.',
+};
 // Models built to hang on a KayKit wall face: placed exactly like the wall piece itself.
 const WALL_MOUNT = new Set(['bannerRed', 'bannerBlue', 'bannerGreen', 'bannerYellow', 'bannerWhite', 'bannerBrown', 'shelves']);
 const LARGE_TILES = new Set(['floorLarge', 'floorRocks', 'woodL', 'dirtRocky']);
 const FLOOR_KEYS = ['floor', 'floorBroken', 'floorDecorated', 'dirtA', 'dirtB', 'dirtC', 'dirtD', 'dirtWeeds', 'floorLarge', 'floorRocks', 'weedsA', 'weedsB', 'woodS', 'woodSD', 'woodL', 'dirtRocky'];
-const WALL_KEYS = ['wall', 'wallCracked', 'wallShelves', 'wallWindow', 'wallArched', 'wallBroken', 'wallGated', 'wallWindowOpen', 'wallArchGated', 'wallPillar', 'wallScaffold'];
+const WALL_KEYS = ['wall', 'wallCracked', 'wallShelves', 'wallWindow', 'wallArched', 'wallBroken', 'wallGated', 'wallWindowOpen', 'wallArchGated', 'wallPillar', 'wallScaffold',
+  'wallInset', 'wallInsetCandles', 'wallInsetShelves', 'wallInsetShelvesA', 'wallInsetShelvesB', 'wallInsetBroken', 'wallBarred'];
 // Every five floors the deep changes character; a boss floor closes out its theme.
 const THEMES = [
   { name: 'The Old Halls', tint: ['foreground', 0], light: 'orange',
     floors: [[3, { floor: 78, floorBroken: 13, floorDecorated: 9 }], [1, { floorLarge: 8, floorRocks: 1 }]], hall: { dirtA: 1, dirtB: 1, dirtC: 1, dirtD: 1, dirtWeeds: 0.6, floor: 0.6 },
-    walls: { wall: 70, wallCracked: 8, wallShelves: 7, wallWindow: 7, wallArched: 8 },
+    walls: { wall: 62, wallCracked: 8, wallShelves: 6, wallWindow: 6, wallArched: 7, wallInset: 4, wallInsetCandles: 4, wallScaffold: 4 },
     banners: ['bannerRed', 'bannerYellow'], props: ['barrel', 'box', 'pillar', 'barrelLarge', 'keg', 'crates', 'boxStacked', 'table', 'trunk'],
-    rooms: { plain: 3, pillared: 2, library: 1.5, storeroom: 1, trap: 1, vault: 0.7 },
+    rooms: { plain: 2, pillared: 1.5, library: 1.5, storeroom: 1, trap: 1, vault: 0.7, kitchen: 1.2, feast: 1.2, alchemy: 0.8, sparring: 0.8, barracks: 0.6 },
     layout: { style: 'rooms', count: 12, w: [4, 10], h: [4, 8], wind: 0.35, wide: 0.2, loops: 3, deadEnds: 2,
               shapes: { rect: 3, L: 1.2, cross: 0.9, octo: 1.2, island: 0.8 } } },
   { name: 'The Flooded Cellars', tint: ['cyan', 0.16], light: 'cyan',
     floors: [[2, { woodS: 1 }], [2, { woodSD: 1 }], [1, { floor: 6, weedsA: 2, weedsB: 2 }]], hall: { dirtA: 1, dirtC: 1, weedsA: 1, weedsB: 1 },
-    walls: { wall: 60, wallCracked: 12, wallGated: 10, wallArchGated: 8, wallScaffold: 10 },
+    walls: { wall: 54, wallCracked: 12, wallGated: 8, wallArchGated: 8, wallScaffold: 10, wallBarred: 5, wallInset: 4 },
     banners: ['bannerBlue', 'bannerBrown'], props: ['barrel', 'barrelLarge', 'keg', 'kegDeco', 'barrelStack', 'barrelDeco', 'crates', 'boxLarge'],
-    rooms: { storeroom: 3, plain: 1.5, trap: 1.5, ruined: 1, library: 0.5, vault: 0.7 },
+    rooms: { storeroom: 3, plain: 1, trap: 1.5, ruined: 1, library: 0.5, vault: 0.7, kitchen: 1.5, alchemy: 1 },
     layout: { style: 'rooms', count: 16, w: [3, 7], h: [3, 6], wind: 0.75, wide: 0.05, loops: 6, deadEnds: 4,
               shapes: { rect: 3, L: 2, octo: 0.6, cross: 0.4 } } },
   { name: 'The Barracks', tint: ['orange', 0.12], light: 'orange',
     floors: [[2, { woodL: 1 }], [1.5, { woodS: 1 }], [1.5, { floorLarge: 1 }]], hall: { floor: 3, floorBroken: 1, floorDecorated: 1 },
-    walls: { wall: 55, wallWindowOpen: 12, wallArched: 10, wallShelves: 10, wallPillar: 13 },
+    walls: { wall: 48, wallWindowOpen: 10, wallArched: 9, wallShelves: 8, wallPillar: 12, wallScaffold: 6, wallInsetShelvesB: 3, wallInset: 4 },
     banners: ['bannerRed', 'bannerGreen', 'bannerWhite'], props: ['table', 'trunk', 'trunkLarge', 'boxLarge', 'crates', 'keg', 'pillar'],
-    rooms: { barracks: 2.5, feast: 2, pillared: 1, library: 0.8, trap: 1, vault: 0.7 },
+    rooms: { barracks: 2.5, feast: 2, sparring: 2.2, kitchen: 1.3, pillared: 1, library: 0.8, trap: 1, vault: 0.7, alchemy: 0.5 },
     layout: { style: 'spine', count: 12, w: [5, 10], h: [4, 7], wind: 0, wide: 0.3, loops: 3, deadEnds: 1,
               shapes: { rect: 4, island: 1, cross: 0.5, octo: 0.5 } } },
   { name: 'The Ossuary', tint: ['green', 0.14], light: 'green',
     floors: [[2, { dirtRocky: 3, dirtA: 1, dirtWeeds: 1 }], [1.5, { floorRocks: 2, floorLarge: 1 }], [1.5, { floor: 4, weedsA: 2, weedsB: 2, floorBroken: 2 }]], hall: { dirtA: 1, dirtB: 1, dirtD: 1, dirtWeeds: 1, dirtRocky: 1 },
-    walls: { wall: 45, wallBroken: 18, wallCracked: 17, wallScaffold: 10, wallGated: 10 },
+    walls: { wall: 40, wallBroken: 16, wallCracked: 15, wallScaffold: 9, wallGated: 8, wallInsetBroken: 5, wallInsetCandles: 5, wallBarred: 4 },
     banners: ['bannerWhite', 'bannerBrown'], props: ['rubble', 'pillar', 'column', 'trunk', 'box', 'tableBroken'],
-    rooms: { ruined: 3, pillared: 1.5, trap: 2, library: 0.6, plain: 1, vault: 0.8 },
+    rooms: { ruined: 3, pillared: 1.5, trap: 2, library: 0.6, plain: 1, vault: 0.8, alchemy: 0.9 },
     layout: { style: 'caves', count: 11, w: [6, 11], h: [5, 9], wind: 0.5, wide: 0.45, loops: 4, deadEnds: 3,
               shapes: { blob: 1 } } },
 ];
 const themeOf = n => THEMES[Math.floor((n - 1) / 5) % THEMES.length];
 const theme = () => themeOf(floorNo);
 // Room types: each room on a floor gets one; it decides its floor, walls and furnishings.
-const ZONES = ['hall', 'plain', 'pillared', 'library', 'storeroom', 'ruined', 'barracks', 'feast', 'vault', 'trap', 'arena', 'shrine'];
+const ZONES = ['hall', 'plain', 'pillared', 'library', 'storeroom', 'ruined', 'barracks', 'feast', 'vault', 'trap', 'arena', 'shrine', 'kitchen', 'sparring', 'alchemy', 'chapel'];
 const ROOM_FLOORS = {
   pillared: { floorLarge: 1 }, library: { woodSD: 1 }, ruined: { dirtRocky: 2, dirtA: 1, dirtWeeds: 1 },
   feast: { floorLarge: 1 }, vault: { floor: 5, floorDecorated: 1 }, arena: { floor: 6, floorDecorated: 1, floorBroken: 1 },
   shrine: { floorDecorated: 2, floorLarge: 2 },
+  kitchen: { floor: 5, floorBroken: 1 }, sparring: { woodL: 1 }, alchemy: { floor: 6, floorDecorated: 1 }, barracks: { woodS: 1 }, chapel: { floorLarge: 1 },
 };
-const ROOM_WALLS = { ruined: { wallBroken: 3, wallScaffold: 2, wallCracked: 2, wall: 2 }, library: { wallShelves: 3, wall: 2 }, vault: { wallArched: 2, wall: 2, wallGated: 1 }, shrine: { wallArched: 3, wallWindow: 1, wall: 2 } };
+const ROOM_WALLS = { ruined: { wallBroken: 3, wallScaffold: 2, wallCracked: 2, wall: 2, wallInsetBroken: 1 }, library: { wallShelves: 2, wallInsetShelvesA: 2, wallInsetShelves: 1, wall: 2 }, vault: { wallArched: 2, wall: 2, wallGated: 1, wallBarred: 1 }, shrine: { wallArched: 3, wallWindow: 1, wall: 2, wallInsetCandles: 2 },
+  barracks: { wall: 4, wallScaffold: 2, wallInsetShelvesB: 1, wallInset: 1 }, storeroom: { wall: 4, wallScaffold: 1, wallInsetBroken: 1, wallInsetShelves: 1 }, feast: { wall: 3, wallArched: 1, wallInsetCandles: 1, wallScaffold: 1 },
+  kitchen: { wallShelves: 2, wall: 3, wallCracked: 1, wallInsetShelvesB: 1, wallInset: 1 }, alchemy: { wallShelves: 2, wallInsetShelvesA: 2, wallInsetShelvesB: 1, wallArched: 1, wall: 2 }, sparring: { wall: 3, wallPillar: 2, wallWindowOpen: 1 }, chapel: { wallArched: 3, wall: 2, wallWindow: 1, wallInsetCandles: 2 } };
 function pickW(w, r) {
   let sum = 0;
   for (const k in w) sum += w[k];
@@ -3521,6 +3679,15 @@ function driftDust(dt, t) {
 }
 
 function makeDecor(d) {
+  if (d.kind === 'doorway') {
+    // An arch over a room's entrance, stretched so its pillars sink into the walls either side.
+    if (!ART.ready || !ART.models.doorway) return new THREE.Group();
+    const g = prop('doorway', 0.25);
+    g.userData.model.scale.x = 0.25 * 1.5;
+    g.position.set(d.x + d.dx * 0.39, heightAt(d.x, d.y), d.y + d.dy * 0.39);
+    g.rotation.y = Math.atan2(d.dx, d.dy);
+    return g;
+  }
   if (WALL_MOUNT.has(d.kind) && ART.ready && ART.models[d.kind]) {
     const g = prop(d.kind, 0.25);
     g.position.set(d.x + d.dx * 0.375, 0, d.y + d.dy * 0.375);
@@ -3568,8 +3735,20 @@ function makeDecor(d) {
     else if (d.kind === 'pillar') add(g, G.cyl, M.step, 0, 0.5, 0, 0.18, 1, 0.18);
     else add(g, G.cyl, M.wood, 0, 0.28, 0, 0.26, 0.56, 0.26);
   }
-  g.position.set(d.x, heightAt(d.x, d.y), d.y);
+  g.position.set(d.x + (d.jx ?? 0), heightAt(d.x, d.y), d.y + (d.jy ?? 0));
+  if (d.wall) { const push = WALL_PUSH[d.kind] ?? 0.15; g.position.x += d.wall[0] * push; g.position.z += d.wall[1] * push; }
   g.rotation.y = d.rot ?? ((d.x * 5 + d.y * 3) % 4) * Math.PI / 2;
+  if (d.s) g.scale.setScalar(d.s);
+  if (d.top && ART.ready && ART.models[d.top]) {
+    // Something set on top: a bottle on a crate, candles on a barrel.
+    g.updateMatrixWorld(true);
+    const top = new THREE.Box3().setFromObject(g.userData.model ?? g).max.y - g.position.y;
+    const t = prop(d.top, FLOOR_DECOR[d.top] ?? 0.4);
+    if (d.top === 'candles3' || d.top === 'candleLit') dressCandles(t, d.top, FLOOR_DECOR[d.top]);
+    t.position.set(((d.x * 7 + d.y) % 5 - 2) * 0.04, top / (d.s ?? 1), ((d.x + d.y * 3) % 5 - 2) * 0.04);
+    t.rotation.y = (d.x * 3 + d.y) % 6;
+    g.add(t);
+  }
   return g;
 }
 
@@ -3809,7 +3988,9 @@ function lichShroud() {
   const b = enemies?.find(e => e.kind === 'lich' && e.hp > 0);
   return b && !(b.breakT > 0) ? (b.phase2 ? 3 : 2) : 0;
 }
-const sight = () => Math.max(3, 6 + (has('lantern') ? 2 : 0) - lichShroud());
+const sight = () => Math.max(3, 6 + (has('lantern') ? 2 : 0) - lichShroud() + heatSight + (P?.mix?.includes('strontium') ? 2 : 0));
+// Holding the blade in the flame starves the light (magnesium is the exception: it blazes).
+let heatSight = 0, heatingNow = false, heatDim = 0, litGlow = 0;
 
 // ---------- height: platforms one level up, pits one level down, joined by stair tiles ----------
 const LH = 0.5;
@@ -3884,7 +4065,7 @@ function pickKind() {
 }
 
 function spawnEnemy(kind, x, y) {
-  const k = KINDS[kind], scale = 1 + 0.2 * (floorNo - 1);
+  const k = KINDS[kind], scale = (1 + 0.2 * (floorNo - 1)) * 1.4;   // fights last longer: fewer one-hit kills
   const hp = Math.round(k.hp * scale);
   enemies.push({ kind, x, y, hp, maxHp: hp, dmg: k.dmg + Math.floor((floorNo - 1) / 2), stun: 0, windup: null, aim: null, awake: false, cd: 0.2, bleed: 0, bleedTick: 0, face: 0 });
 }
@@ -3924,9 +4105,9 @@ function generate() {
     const sy = (H >> 1) - 1 + int(3) - 1;
     spine = { x: 2, y: sy, w: W - 4, h: 3, shape: 'rect', spine: true };
   }
-  const placeRoom = () => {
+  const placeRoom = (fw, fh) => {
     for (let t = 0; t < 400; t++) {
-      const w = rint(L.w), h = rint(L.h);
+      const w = fw ?? rint(L.w), h = fh ?? rint(L.h);
       const x = 1 + int(W - w - 2);
       let y = 1 + int(H - h - 2);
       if (spine) {                                       // above or below the hall, never across it
@@ -3938,10 +4119,26 @@ function generate() {
       if (w < 5 || h < 5) { delete shapes.L; delete shapes.cross; delete shapes.octo; }
       if (w < 6 || h < 6) delete shapes.island;
       if (!Object.keys(shapes).length) shapes.rect = 1;
+      if (fw) return { x, y, w, h, shape: 'prefab' };
       return { x, y, w, h, shape: pickW(shapes, random()) };
     }
     return null;
   };
+  // The first room is the start. Then the hand-made rooms claim their space, then the rest fill in.
+  while (rooms.length < 1 + (bossFloor ? 1 : 0)) { const r = placeRoom(); if (!r) break; rooms.push(r); }
+  {
+    const pool = Object.values(PREFABS).filter(P => P.themes[T.name] || PREFABS[FORCE_ROOM] === P);
+    const want = PREFABS[FORCE_ROOM] ? 1 : bossFloor ? int(2) : 2 + (random() < 0.5 ? 1 : 0);
+    for (let k = 0; k < want && pool.length; k++) {
+      const P = PREFABS[FORCE_ROOM] && k === 0 ? PREFABS[FORCE_ROOM] : pool[+pickW(Object.fromEntries(pool.map((P, i) => [i, P.themes[T.name] ?? 0.01])), random())];
+      pool.splice(pool.indexOf(P), 1);
+      for (let tries = 0; tries < 8; tries++) {
+        const v = prefabVariant(P, int(4), random() < 0.5);
+        const r = placeRoom(v.w, v.h);
+        if (r) { r.prefab = v; rooms.push(r); break; }
+      }
+    }
+  }
   while (rooms.length < L.count + (bossFloor ? 1 : 0)) { const r = placeRoom(); if (!r) break; rooms.push(r); }
 
   // Carve each room's shape inside its box.
@@ -3969,6 +4166,7 @@ function generate() {
       if (r.shape === 'blob') {
         return r.blobs.some(([bx, by, br]) => Math.hypot(i - bx, j - by) <= br);
       }
+      if (r.shape === 'prefab') return r.prefab.rows[j][i] !== '#';
       return true;
     };
     if (r.shape === 'L') r.cut = int(4);
@@ -4073,7 +4271,7 @@ function generate() {
   }
 
   const fromArena = r => Math.abs(r.cx - arenaRoom.cx) + Math.abs(r.cy - arenaRoom.cy);
-  const start = arenaRoom ? rooms.slice(1).filter(r => !r.spine).reduce((b, r) => fromArena(r) > fromArena(b) ? r : b) : rooms[0];
+  const start = arenaRoom ? rooms.slice(1).filter(r => !r.spine && !r.prefab).reduce((b, r) => fromArena(r) > fromArena(b) ? r : b, rooms.find(r => r !== arenaRoom && !r.spine)) : rooms[0];
   P.x = start.cx; P.y = start.cy;
   const d = bfs(P.x, P.y);
   let far = rooms.find(r => r !== start && !r.spine);
@@ -4084,25 +4282,31 @@ function generate() {
   const used = new Set([idx(P.x, P.y), idx(stairs.x, stairs.y)]);
   const others = rooms.filter(r => r !== start && r !== arenaRoom);
   let vaultRoom = null;
+  const reserved = new Set();   // tiles a hand-made room has plans for: random spawns keep off them
   for (const r of rooms) {
     r.cells = [];
     for (let y = r.y; y < r.y + r.h; y++) for (let x = r.x; x < r.x + r.w; x++) if (map[idx(x, y)] === 1) r.cells.push(idx(x, y));
     r.cellSet = new Set(r.cells);
+    if (r.prefab) r.prefab.rows.forEach((row, j) => row.forEach((c, i) => { if (c !== '.') reserved.add(idx(r.x + i, r.y + j)); }));
   }
+  // Each room is its own region for the diorama view; corridors and the barracks hall are region 0.
+  regionMap = new Uint8Array(W * H);
+  rooms.forEach((r, k) => { if (!r.spine) for (const i of r.cells) regionMap[i] = k + 1; });
   // Every floor past the first hides a vault, and every vault has its champion.
   if (floorNo >= 2 && !bossFloor) {
-    const c = others.filter(r => !r.spine && r.w >= 5 && r.h >= 5 && r.cells.length >= 16);
+    const c = others.filter(r => !r.spine && !r.prefab && r.w >= 5 && r.h >= 5 && r.cells.length >= 16);
     const pick = c.filter(r => r !== far);
     vaultRoom = (pick.length ? pick : c)[int((pick.length ? pick : c).length)] ?? null;
   }
   let shrineRoom = null;
   if (FORCE_SHRINE || (floorNo >= 2 && !bossFloor && (floorNo % 2 === 1 || random() < 0.55))) {
-    const sc = others.filter(r => !r.spine && r !== vaultRoom && r.cells.length >= 10);
+    const sc = others.filter(r => !r.spine && !r.prefab && r !== vaultRoom && r.cells.length >= 10);
     const pick = sc.filter(r => r !== far);
     shrineRoom = (pick.length ? pick : sc)[int((pick.length ? pick : sc).length)] ?? null;
   }
   for (const r of rooms) {
-    if (r === start || r.spine) r.type = 'plain';
+    if (r.prefab) r.type = r.prefab.P.type;
+    else if (r === start || r.spine) r.type = 'plain';
     else if (r === arenaRoom) r.type = 'arena';
     else if (r === vaultRoom) r.type = 'vault';
     else if (r === shrineRoom) r.type = 'shrine';
@@ -4110,7 +4314,9 @@ function generate() {
       const w = { ...T.rooms };
       delete w.vault;
       if (r.w < 5 || r.h < 5) { delete w.pillared; delete w.feast; delete w.vault; }
-      if (r.shape !== 'rect') { delete w.feast; delete w.pillared; }
+      if (r.shape !== 'rect') { delete w.feast; delete w.pillared; delete w.sparring; }
+      if (r.w < 6 || r.h < 5) delete w.sparring;
+      if (r.w < 4 || r.h < 4) { delete w.kitchen; delete w.alchemy; }
       r.type = pickW(w, random());
     }
     // One floor style per room, so a room reads as a whole rather than a patchwork.
@@ -4135,7 +4341,7 @@ function generate() {
   };
   const pitOdds = { 'The Ossuary': 0.45, 'The Flooded Cellars': 0.3 }[T.name] ?? 0.15;
   for (const r of rooms) {
-    if (r === start || r === arenaRoom || r.spine || r.type === 'trap' || r.w < 5 || r.h < 5) continue;
+    if (r === start || r === arenaRoom || r.spine || r.prefab || r.type === 'trap' || r.w < 5 || r.h < 5) continue;
     if (random() < 0.38) {
       // Balcony: one wall's strip raised one level, stair in front of it pointing up.
       for (const side of [0, 1, 2, 3].sort(() => random() - 0.5)) {
@@ -4170,7 +4376,7 @@ function generate() {
   const spot = room => {
     for (let t = 0; t < 30; t++) {
       const i = room.cells[int(room.cells.length)];
-      if (i !== undefined && map[i] === 1 && !used.has(i) && !stairDir[i]) { used.add(i); return { x: i % W, y: (i / W) | 0 }; }
+      if (i !== undefined && map[i] === 1 && !used.has(i) && !stairDir[i] && !reserved.has(i)) { used.add(i); return { x: i % W, y: (i / W) | 0 }; }
     }
     return null;
   };
@@ -4240,7 +4446,7 @@ function generate() {
   decor = [];
   const reach = () => { let n = 0; for (const v of bfs(P.x, P.y)) if (v < 9999) n++; return n; };
   for (const r of rooms) for (const [x, y] of [[r.x, r.y], [r.x + r.w - 1, r.y], [r.x, r.y + r.h - 1], [r.x + r.w - 1, r.y + r.h - 1]]) {
-    if (random() < 0.5 || used.has(idx(x, y)) || map[idx(x, y)] !== 1 || stairDir[idx(x, y)]) continue;
+    if (r.prefab || random() < 0.5 || used.has(idx(x, y)) || map[idx(x, y)] !== 1 || stairDir[idx(x, y)]) continue;
     const before = reach();
     map[idx(x, y)] = 2;
     if (reach() !== before - 1) { map[idx(x, y)] = 1; continue; }
@@ -4249,23 +4455,43 @@ function generate() {
   }
   const seen = new Set();
   // Furnish each room by its type. Obstacles must never cut the level apart.
-  const block = (kind, x, y, rot) => {
+  const block = (kind, x, y, rot, wall) => {
     const i = idx(x, y);
-    if (!inb(x, y) || used.has(i) || map[i] !== 1) return false;
+    if (!inb(x, y) || map[i] !== 1 || stairDir[i]) return false;
+    if (used.has(i)) {
+      // Furniture wins over a plain foe standing there: the foe steps to a free neighbouring tile.
+      const e = enemies.find(o => Math.round(o.x) === x && Math.round(o.y) === y && !o.elite && !o.guard);
+      const n = e && [...DIRS, [1, 1], [-1, 1], [1, -1], [-1, -1]].map(([dx, dy]) => idx(x + dx, y + dy)).find(j => !used.has(j) && map[j] === 1 && !stairDir[j]);
+      if (n === undefined || n === false || n === null) return false;
+      e.x = n % W; e.y = (n / W) | 0; used.add(n); used.delete(i);
+    }
     const before = reach();
     map[i] = 2;
     if (reach() !== before - 1) { map[i] = 1; return false; }
     used.add(i);
-    decor.push(rot === undefined ? { kind, x, y } : { kind, x, y, rot });
+    decor.push({ kind, x, y, ...(rot === undefined ? {} : { rot }), ...(wall ? { wall } : {}) });
     return true;
   };
-  const soft = (kind, x, y, rot) => {
+  const soft = (kind, x, y, rot, wall) => {
     const i = idx(x, y);
     if (!inb(x, y) || used.has(i) || map[i] !== 1) return false;
     used.add(i);
-    decor.push(rot === undefined ? { kind, x, y, soft: true } : { kind, x, y, soft: true, rot });
+    decor.push({ kind, x, y, soft: true, ...(rot === undefined ? {} : { rot }), ...(wall ? { wall } : {}) });
     return true;
   };
+  // Furniture set against the wall behind an edge tile, facing into the room.
+  const against = (kind, e, hard = true) => (hard ? block : soft)(kind, e.x, e.y, Math.atan2(-e.ox, -e.oy), [e.ox, e.oy]);
+  // A pickup on a free tile of the room (food, a salt jar, a torn page, gear).
+  const putItem = (r, item) => {
+    const free = r.cells.filter(i => !used.has(i) && map[i] === 1 && !stairDir[i]);
+    if (!free.length) return false;
+    const i = free[int(free.length)]; used.add(i);
+    items.push({ x: i % W, y: (i / W) | 0, taken: false, ...item });
+    return true;
+  };
+  const inner = r => r.cells.filter(i => { const x = i % W, y = (i / W) | 0; return DIRS.every(([dx, dy]) => r.cellSet.has(idx(x + dx, y + dy))); });
+  kitchenTaps = [];
+  roomsSeen = new Set();
   const wallHang = (kind, x, y, dx, dy) => {
     const i = idx(x, y);
     if (!inb(x, y) || map[i] !== 0 || seen.has(i)) return false;
@@ -4284,18 +4510,132 @@ function generate() {
     return out;
   };
   const faceIn = (ox, oy) => Math.atan2(-ox, -oy);
+  prefabHaz = [];
+  // Stamp a hand-made room: every character becomes its piece, turned to match how the room was placed.
+  const stamp = r => {
+    const v = r.prefab, turn = rot => { const fx = Math.sin(rot), fy = Math.cos(rot); return Math.atan2(v.m[0] * fx + v.m[1] * fy, v.m[2] * fx + v.m[3] * fy); };
+    const wallDir = (x, y) => {
+      const ds = DIRS.filter(([dx, dy]) => !inb(x + dx, y + dy) || map[idx(x + dx, y + dy)] === 0);
+      if (!ds.length) return null;
+      return ds.sort(([ax, ay], [bx, by]) => (Math.hypot(x + bx - r.cx, y + by - r.cy) - Math.hypot(x + ax - r.cx, y + ay - r.cy)))[0];
+    };
+    const wallSet = (kind, x, y, hard = true) => { const d = wallDir(x, y); return d ? (hard ? block : soft)(kind, x, y, Math.atan2(-d[0], -d[1]), d) : (hard ? block : soft)(kind, x, y); };
+    const hang = (kind, x, y) => { const d = wallDir(x, y); return d && wallHang(kind, x + d[0], y + d[1], -d[0], -d[1]); };
+    const item = (x, y, it) => { const i = idx(x, y); if (map[i] !== 1 || stairDir[i] || used.has(i)) return; used.add(i); items.push({ x, y, taken: false, ...it }); };
+    const water = [];
+    const seq = { '=': 0, n: 0 };
+    v.rows.forEach((row, j) => row.forEach((c, i) => {
+      const x = r.x + i, y = r.y + j;
+      if (map[idx(x, y)] !== 1) return;
+      switch (c) {
+        case 'B': wallSet(['bookcaseA', 'bookcaseB', 'bookcaseS'][int(3)], x, y); break;
+        case 'K': wallSet('shelvesDeco', x, y); break;
+        case 'H': block(random() < 0.5 ? 'bookcaseA' : 'bookcaseB', x, y, turn(0)); break;
+        case 'T': block(random() < 0.5 ? 'tableMedFood' : 'tableMedClothFood', x, y, int(4) * Math.PI / 2); break;
+        case 't': wallDir(x, y) ? wallSet(['tableSmallA', 'tableSmallC'][int(2)], x, y) : block(['tableSmallA', 'tableSmallB', 'tableSmallC'][int(3)], x, y); break;
+        case 'Q': block('tableCandles', x, y); break;
+        case '=': block(seq['=']++ % 2 ? 'tableLongCloth' : 'tableLongClothFood', x, y, turn(Math.PI / 2)); break;
+        case 'R': block(random() < 0.5 ? 'tableRound' : 'tableRoundL', x, y); break;
+        case 'b': wallSet('bunk', x, y); break;
+        case 'd': wallSet(random() < 0.5 ? 'bedA' : 'bedB', x, y); break;
+        case 'L': wallSet('trunkLarge', x, y); break;
+        case 'x': block(['crates', 'crateDeco', 'boxSmallDeco', 'boxStacked', 'boxLarge'][int(5)], x, y, int(4) * Math.PI / 2); break;
+        case 'r': wallDir(x, y) ? wallSet(['barrelSmall', 'kegDeco'][int(2)], x, y) : block(['barrelSmall', 'barrelLarge', 'kegDeco'][int(3)], x, y); break;
+        case 'u': wallSet('bucket', x, y); break;
+        case 'P': block('post', x, y); break;
+        case '-': block('barrier', x, y, turn(0)); break;
+        case ':': block('barrier', x, y, turn(Math.PI / 2)); break;
+        case 'O': block(T.props.includes('column') ? 'column' : 'pillar', x, y); break;
+        case 'n': soft('bench', x, y, turn(0)); break;
+        case 'm': soft('bench', x, y, turn(Math.PI)); break;
+        case 'h': {
+          const nb = DIRS.find(([dx, dy]) => ['=', 'T', 'R', 't', 'Q'].includes(v.rows[j + dy]?.[i + dx]));
+          soft('chair', x, y, nb ? Math.atan2(nb[0], nb[1]) : int(4) * Math.PI / 2);
+          break;
+        }
+        case 'o': soft('stoolRound', x, y); break;
+        case 'c': soft(random() < 0.5 ? 'candles3' : 'candleThin', x, y); break;
+        case 'k': soft(random() < 0.5 ? 'bookBrown' : 'bookTan', x, y, random() * 6); break;
+        case '*': {
+          // Sconces go on a back (north) or east wall, which the diorama view never cuts away.
+          const ok = (fx, fy) => [[0, -1], [1, 0]].find(([dx, dy]) => inb(fx + dx, fy + dy) && map[idx(fx + dx, fy + dy)] === 0 && !seen.has(idx(fx + dx, fy + dy)));
+          let fx = x, fy = y, d = ok(x, y);
+          if (!d) {
+            let best = null;
+            for (const i of r.cells) { const cx = i % W, cy = (i / W) | 0; if (map[i] === 1 && ok(cx, cy) && (!best || Math.hypot(cx - x, cy - y) < Math.hypot(best[0] - x, best[1] - y))) best = [cx, cy]; }
+            if (best) { [fx, fy] = best; d = ok(fx, fy); }
+          }
+          if (d) { seen.add(idx(fx + d[0], fy + d[1])); sconces.push({ x: fx + d[0], y: fy + d[1], dx: -d[0], dy: -d[1], lit: false }); }
+          break;
+        }
+        case 'W': hang(random() < 0.6 ? 'swordShield' : 'swordShieldBroken', x, y); break;
+        case 'F': hang(T.banners[int(T.banners.length)], x, y); break;
+        case 'Y': hang('shelves', x, y); break;
+        case 'f': item(x, y, { kind: 'food' }); break;
+        case 'j': { const el = SALTS.filter(k => SALT[k].rare < 2)[int(SALTS.filter(k => SALT[k].rare < 2).length)]; item(x, y, { kind: 'jar', el, n: 2 }); break; }
+        case 'J': item(x, y, { kind: 'jar', el: RARE_SALTS[int(RARE_SALTS.length)], n: 1 }); break;
+        case 'p': item(x, y, { kind: 'page' }); break;
+        case 'g': item(x, y, { kind: 'gold' }); break;
+        case 'w': item(x, y, { kind: 'gear', gear: makeGear(floorNo, luck() + 0.15, { slot: 'weapon' }) }); break;
+        case 'a': item(x, y, { kind: 'gear', gear: makeGear(floorNo, luck() + 0.1, { slot: SLOTS[int(SLOTS.length)] }) }); break;
+        case '~': if (!used.has(idx(x, y))) { used.add(idx(x, y)); water.push(idx(x, y)); } break;
+        case '!': if (!used.has(idx(x, y))) { used.add(idx(x, y)); prefabHaz.push({ kind: 'keg', x, y }); } break;
+        case 'e': case 's': if (!used.has(idx(x, y))) { used.add(idx(x, y)); spawnEnemy(c === 's' ? 'skel' : r.type === 'chapel' ? (floorNo >= 4 ? 'wraith' : 'slime') : 'skel', x, y); } break;
+      }
+    }));
+    if (water.length) prefabHaz.push({ kind: 'puddle', x: water[0] % W, y: (water[0] / W) | 0, tiles: water });
+  };
   for (const r of rooms) {
     const E = edges(r);
+    if (r.prefab) { stamp(r); continue; }
     if (r.type === 'pillared') {
       const kind = T.props.includes('column') ? 'column' : 'pillar';
       const xs = r.w >= 8 ? [r.x + 1, r.cx, r.x + r.w - 2] : [r.x + 1, r.x + r.w - 2];
       for (const x of xs) for (const y of [r.y + 1, r.y + r.h - 2]) block(kind, x, y);
     } else if (r.type === 'library') {
-      for (const e of E) if (random() < 0.55) wallHang('shelves', e.x + e.ox, e.y + e.oy, -e.ox, -e.oy);
-      for (let k = 0; k < 1 + int(2); k++) block('tableCandles', r.x + 1 + int(Math.max(1, r.w - 2)), r.y + 1 + int(Math.max(1, r.h - 2)));
-      for (let k = 0; k < 2; k++) { const e = E[int(E.length)]; if (e) soft(random() < 0.5 ? 'candles3' : 'candleLit', e.x, e.y); }
+      // Bookcases flush to the walls, reading tables in the middle, books and candles about.
+      let n = Math.max(2, Math.floor(E.length * 0.3));
+      for (const e of E) { if (n <= 0) break; if (against(['bookcaseA', 'bookcaseB', 'bookcaseS'][int(3)], e)) n--; }
+      for (const e of E) if (random() < 0.3) wallHang('shelves', e.x + e.ox, e.y + e.oy, -e.ox, -e.oy);
+      const mid = inner(r);
+      for (let k = 0; k < 1 + int(2) && mid.length; k++) { const i = mid[int(mid.length)]; if (block(random() < 0.5 ? 'tableSmallB' : 'tableCandles', i % W, (i / W) | 0)) soft('stoolRound', i % W + 1, (i / W) | 0); }
+      for (let k = 0; k < 3; k++) { const e = E[int(E.length)]; if (e) soft(['bookBrown', 'bookTan', 'candleThin'][k], e.x, e.y, random() * 6); }
+      putItem(r, { kind: 'page' });
+    } else if (r.type === 'kitchen') {
+      // A worktable or two in the middle, cupboards and barrels round the walls, water buckets by the wall.
+      const mid = inner(r);
+      for (let k = 0; k < (r.w >= 6 ? 2 : 1) && mid.length; k++) { const i = mid[int(mid.length)]; block(k ? 'tableMedClothFood' : 'tableMedFood', i % W, (i / W) | 0, int(4) * Math.PI / 2); }
+      let n = 3 + int(2);
+      for (const e of E) { if (n <= 0) break; if (against(['tableSmallA', 'tableSmallC', 'barrelSmall', 'kegDeco', 'crates'][int(5)], e)) n--; }
+      for (const e of E) if (against('bucket', e)) { kitchenTaps.push({ r, x: e.x, y: e.y }); if (random() < 0.5) break; }
+      for (let k = 0; k < 2; k++) { const e = E[int(E.length)]; if (e) soft(['bottleBrown', 'bottleGreenL', 'plateFoodB'][int(3)], e.x, e.y, random() * 6); }
+      putItem(r, { kind: 'food' });
+      if (random() < 0.6) putItem(r, { kind: 'food' });
+      putItem(r, { kind: 'jar', el: random() < 0.7 ? 'sodium' : 'potassium', n: 2 });
+    } else if (r.type === 'sparring') {
+      // A fenced ring in the middle with a gap on each side, posts at its corners, weapons on the walls.
+      const x0 = r.x + 1, y0 = r.y + 1, x1 = r.x + r.w - 2, y1 = r.y + r.h - 2, mx = (x0 + x1) >> 1, my = (y0 + y1) >> 1;
+      for (let x = x0; x <= x1; x++) for (const y of [y0, y1]) {
+        if (x === mx) continue;
+        if (x === x0 || x === x1) block('post', x, y); else block('barrier', x, y, 0);
+      }
+      for (let y = y0 + 1; y < y1; y++) for (const x of [x0, x1]) if (y !== my) block('barrier', x, y, Math.PI / 2);
+      for (const e of E) if (random() < 0.4) wallHang(random() < 0.5 ? 'swordShield' : 'swordShieldBroken', e.x + e.ox, e.y + e.oy, -e.ox, -e.oy);
+      for (let k = 0; k < 2; k++) { const e = E[int(E.length)]; if (e) against('bench', e, false); }
+      // Something is still practising.
+      for (let k = 0; k < (floorNo >= 3 ? 2 : 1); k++) { const x = mx + (k ? 1 : -1), y = my; if (isFloor(x, y) && !used.has(idx(x, y))) { used.add(idx(x, y)); spawnEnemy('skel', x, y); } }
+      putItem(r, { kind: 'gear', gear: makeGear(floorNo, luck() + 0.15, { slot: 'weapon' }) });
+    } else if (r.type === 'alchemy') {
+      let n = 2 + int(2);
+      for (const e of E) { if (n <= 0) break; if (against(random() < 0.7 ? 'shelvesDeco' : 'bookcaseS', e)) n--; }
+      const mid = inner(r);
+      if (mid.length) { const i = mid[int(mid.length)]; block(random() < 0.5 ? 'tableSmallA' : 'tableSmallC', i % W, (i / W) | 0); }
+      for (const e of E) if (against(random() < 0.5 ? 'kegDeco' : 'bucket', e)) break;
+      for (let k = 0; k < 3; k++) { const e = E[int(E.length)]; if (e) soft(['bottleBrownB', 'bottleGreenC', 'bottleBrown', 'bottleGreenL'][int(4)], e.x, e.y, random() * 6); }
+      const jars = 2 + (random() < 0.4 ? 1 : 0);
+      for (let k = 0; k < jars; k++) { const el = SALTS[int(SALTS.length)]; putItem(r, { kind: 'jar', el, n: SALT[el].rare === 2 ? 1 : 2 }); }
     } else if (r.type === 'storeroom') {
-      const pool = T.props.filter(k => !['pillar', 'column', 'table', 'tableBroken', 'rubble'].includes(k));
+      const pool = [...T.props.filter(k => !['pillar', 'column', 'table', 'tableBroken', 'rubble'].includes(k)), 'crateDeco', 'boxSmallDeco', 'barrelSmall', 'bucketPicks'];
       let n = 3 + int(4);
       for (const e of E) { if (n <= 0) break; if (block(pool[int(pool.length)], e.x, e.y)) n--; }
     } else if (r.type === 'ruined') {
@@ -4303,17 +4643,30 @@ function generate() {
       for (const e of E) { if (n <= 0) break; if (block('rubble', e.x, e.y, faceIn(e.ox, e.oy))) n--; }
       for (let k = 0; k < 2; k++) { const e = E[int(E.length)]; if (e) soft('candleLit', e.x, e.y); }
     } else if (r.type === 'barracks') {
-      let n = 2 + int(3);
-      for (const e of E) { if (n <= 0) break; if (block(random() < 0.6 ? 'bed' : 'bedFrame', e.x, e.y, faceIn(e.ox, e.oy))) n--; }
-      for (const e of E) if (block('trunkLarge', e.x, e.y, faceIn(e.ox, e.oy))) break;
-      for (let k = 0; k < 2; k++) { const e = E[int(E.length)]; if (e) soft('stool', e.x, e.y); }
+      // Bunks along the walls, a footlocker, a table and stools, gear on the walls.
+      let n = 3 + int(3);
+      for (const e of E) { if (n <= 0) break; if (against(['bunk', 'bunk', 'bedA', 'bedB'][int(4)], e)) n--; }
+      for (const e of E) if (against('trunkLarge', e)) break;
+      const mid = inner(r);
+      if (mid.length) { const i = mid[int(mid.length)]; if (block('tableSmallB', i % W, (i / W) | 0)) { soft('stoolRound', i % W - 1, (i / W) | 0); soft('stoolRound', i % W + 1, (i / W) | 0); } }
+      for (const e of E) if (wallHang(random() < 0.5 ? 'keyring' : 'swordShield', e.x + e.ox, e.y + e.oy, -e.ox, -e.oy)) break;
+      if (random() < 0.45) putItem(r, { kind: 'gear', gear: makeGear(floorNo, luck(), { slot: SLOTS[int(SLOTS.length)] }) });
     } else if (r.type === 'feast') {
-      for (let x = r.x + 2; x <= r.x + r.w - 3; x++) {
-        if (!block((x - r.x) % 3 === 2 ? 'tableCloth' : 'tableLong', x, r.cy, Math.PI / 2)) continue;
-        if (random() < 0.7) soft('chair', x, r.cy - 1, 0);
-        if (random() < 0.7) soft('chair', x, r.cy + 1, Math.PI);
+      // One long banquet table down the middle with benches either side and chairs at the heads,
+      // round tables in big halls, banners on the walls.
+      const x0 = r.x + 2, x1 = r.x + r.w - 3;
+      for (let x = x0; x <= x1; x++) {
+        if (!block((x - r.x) % 2 ? 'tableLongClothFood' : 'tableLongCloth', x, r.cy, Math.PI / 2)) continue;
+        if (random() < 0.8) soft('bench', x, r.cy - 1, 0);
+        if (random() < 0.8) soft('bench', x, r.cy + 1, Math.PI);
       }
-      for (let k = 0; k < 2; k++) { const e = E[int(E.length)]; if (e) soft(random() < 0.5 ? 'plates' : 'bottleGreen', e.x, e.y); }
+      soft('chair', x0 - 1, r.cy, Math.PI / 2); soft('chair', x1 + 1, r.cy, -Math.PI / 2);
+      if (r.h >= 7 && r.w >= 7) for (const [x, y] of [[r.x + 1, r.y + 1], [r.x + r.w - 2, r.y + r.h - 2]]) if (block('tableRound', x, y)) { soft('stoolRound', x + 1, y); soft('stoolRound', x, y + (y === r.y + 1 ? 1 : -1)); }
+      let b = 2;
+      for (const e of E) { if (b <= 0) break; if (wallHang(T.banners[int(T.banners.length)], e.x + e.ox, e.y + e.oy, -e.ox, -e.oy)) b--; }
+      for (let k = 0; k < 2; k++) { const e = E[int(E.length)]; if (e) soft(['plates', 'bottleGreen', 'plateFoodA'][int(3)], e.x, e.y, random() * 6); }
+      putItem(r, { kind: 'food' });
+      putItem(r, { kind: 'gold' });
     } else if (r.type === 'vault') {
       let n = 3;
       for (const e of E) { if (n <= 0) break; if (soft(n === 1 ? 'candles3' : 'coinStack', e.x, e.y)) n--; }
@@ -4336,19 +4689,20 @@ function generate() {
   }
   // Sconces and wall hangings on walls that actually face this room's floor.
   for (const r of rooms) {
-    const E = edges(r), n = 2 + (r.cells.length > 40 ? 1 : 0) + (r.spine ? 4 : 0);
+    if (r.prefab && r.prefab.rows.some(row => row.includes('*'))) continue;
+    const E = edges(r).filter(e => e.oy === -1 || e.ox === 1), n = 1 + (r.cells.length > 40 ? 1 : 0) + (r.spine ? 2 : 0);
     for (let k = 0; k < n && k < E.length; k++) {
     const e = E[k], x = e.x + e.ox, y = e.y + e.oy, dx = -e.ox, dy = -e.oy;
     if (!inb(x, y) || map[idx(x, y)] !== 0 || seen.has(idx(x, y))) continue;
     seen.add(idx(x, y));
     if (k % 2 === 1 && random() < 0.55) decor.push({ kind: random() < 0.5 ? T.banners[int(T.banners.length)] : ['swordShield', 'shelfCandles', 'keyring'][int(3)], x, y, dx, dy });
-    else sconces.push({ x, y, dx, dy });
+    else sconces.push({ x, y, dx, dy, lit: false });
     }
   }
   // Hazards: each depth has its own trouble lying about, and every one answers to an element.
-  hazards = []; litReward = false;
+  hazards = []; litReward = false; floorLit = false; vigil = null;
   const HZ = THEME_HAZ[T.name] ?? {}, more = Math.floor(floorNo / 4);
-  const hzRooms = others.filter(r => !r.spine && !['vault', 'shrine', 'trap', 'arena'].includes(r.type) && r.cells.length >= 9);
+  const hzRooms = others.filter(r => !r.spine && !r.prefab && !['vault', 'shrine', 'trap', 'arena'].includes(r.type) && r.cells.length >= 9);
   const roomy = (x, y) => NEAR8.filter(([dx, dy]) => isOpen(x + dx, y + dy)).length >= 4;
   for (const kind of ['keg', 'brazier', 'pod']) {
     let n = HZ[kind] ? HZ[kind] + more : 0;
@@ -4383,12 +4737,80 @@ function generate() {
     hazards.push({ kind: 'puddle', x: seed % W, y: (seed / W) | 0, tiles });
     n--;
   }
+  for (const h of prefabHaz) hazards.push(h);
+  placedRooms = rooms.filter(r => r.prefab).map(r => ({ key: r.prefab.key, x: r.x, y: r.y, w: r.w, h: r.h, cx: r.cx, cy: r.cy }));
+  // Kitchens: a spill of wash water beside each bucket (handy for alkali salts).
+  for (const t of kitchenTaps) {
+    const ok = i => t.r.cellSet.has(i) && !used.has(i) && map[i] === 1 && !stairDir[i];
+    const tiles = [];
+    for (const [dx, dy] of [...DIRS, [1, 1], [-1, 1], [1, -1], [-1, -1]]) { const i = idx(t.x + dx, t.y + dy); if (ok(i) && tiles.length < 3) tiles.push(i); }
+    if (tiles.length < 2) continue;
+    for (const i of tiles) used.add(i);
+    hazards.push({ kind: 'puddle', x: tiles[0] % W, y: (tiles[0] / W) | 0, tiles });
+  }
   if (FORCE_HAZ) {
     // Test bench: one of each hazard right around the start.
     const free = (x, y) => isFloor(x, y) && !used.has(idx(x, y)) && !stairDir[idx(x, y)];
     for (const [kind, dx, dy] of [['keg', 2, 0], ['keg', 3, 0], ['brazier', -2, 0], ['pod', 0, -2]]) if (free(P.x + dx, P.y + dy)) { used.add(idx(P.x + dx, P.y + dy)); hazards.push({ kind, x: P.x + dx, y: P.y + dy }); }
     const tiles = [[0, 2], [1, 2], [-1, 2], [0, 3]].map(([dx, dy]) => [P.x + dx, P.y + dy]).filter(([x, y]) => free(x, y)).map(([x, y]) => idx(x, y));
     if (tiles.length) { for (const i of tiles) used.add(i); hazards.push({ kind: 'puddle', x: tiles[0] % W, y: (tiles[0] / W) | 0, tiles }); }
+  }
+  // ---------- dressing: arches over entrances, small clutter off the grid, things set on top of things ----------
+  {
+    const hzTile = new Set();
+    for (const h of hazards) { if (h.tiles) h.tiles.forEach(i => hzTile.add(i)); else hzTile.add(idx(h.x, h.y)); }
+    const itemTile = new Set(items.map(it => idx(it.x, it.y)));
+    const decorTile = new Set(decor.filter(d => d.dx === undefined).map(d => idx(d.x, d.y)));
+    // Arches: a one-tile gap in a room's back or side wall. Not the near wall, which would hide the hero.
+    for (const r of rooms) {
+      if (r.spine || r === arenaRoom) continue;
+      const ring = [];
+      for (let x = r.x; x < r.x + r.w; x++) ring.push([x, r.y - 1, 0, 1, 1, 0]);
+      for (let y = r.y; y < r.y + r.h; y++) ring.push([r.x + r.w, y, -1, 0, 0, 1]);   // back and east walls: the ones that stay standing
+      for (const [x, y, dx, dy, ax, ay] of ring) {
+        const i = idx(x, y);
+        if (!inb(x, y) || map[i] !== 1 || stairDir[i] || hmap[i] !== hmap[idx(x + dx, y + dy)]) continue;
+        if (!inb(x + ax, y + ay) || !inb(x - ax, y - ay) || map[idx(x + ax, y + ay)] !== 0 || map[idx(x - ax, y - ay)] !== 0) continue;
+        if (!r.cellSet.has(idx(x + dx, y + dy))) continue;
+        decor.push({ kind: 'doorway', x, y, dx, dy });
+      }
+    }
+    // Clutter: pebbles, candle stubs, books, plates, bottles, keys, coins, by room kind, mostly along the walls.
+    const CLUTTER = {
+      _: { rocksSmall: 5, candleMelted: 1.2, candleSingle: 0.8, rubbleHalf: 0.6 },
+      kitchen: { plateSmall: 3, plateSingle: 2, bottleSmallG: 2, rocksSmall: 1, candleMelted: 1 },
+      feast: { plateSmall: 3, bottleSmallG: 2, candleMelted: 1.5, coin: 1 },
+      library: { bookGrey: 3, bookBrown: 2, bookTan: 2, candleMelted: 2, candleSingle: 1 },
+      alchemy: { bottleSmallG: 3, bottleBrown: 1, candleMelted: 2, bookGrey: 1, rocksSmall: 1 },
+      barracks: { keySmall: 1, bottleSmallG: 1, candleMelted: 1.5, coin: 1, rocksSmall: 2 },
+      storeroom: { rocksSmall: 3, bottleSmallG: 1, coin: 1, rubbleHalf: 1 },
+      vault: { coin: 4, candleSingle: 2, candleMelted: 1 },
+      chapel: { candleSingle: 3, candleMelted: 3, rocksSmall: 1 },
+      sparring: { rocksSmall: 2, bottleSmallG: 1, keySmall: 0.5 },
+      ruined: { rocksSmall: 5, rubbleHalf: 2, candleMelted: 1 },
+    };
+    for (const r of rooms) {
+      if (r === arenaRoom) continue;
+      const pool = CLUTTER[r.type] ?? CLUTTER._, E = edges(r);
+      const n = Math.round(r.cells.length * (r.spine ? 0.04 : r.prefab ? 0.2 : 0.15));
+      for (let k = 0, tries = 0; k < n && tries < n * 6; tries++) {
+        const edge = random() < 0.75 && E.length;
+        const e = edge ? E[int(E.length)] : null;
+        const i = e ? idx(e.x, e.y) : r.cells[int(r.cells.length)];
+        const x = i % W, y = (i / W) | 0;
+        if (map[i] !== 1 || stairDir[i] || hzTile.has(i) || itemTile.has(i) || decorTile.has(i) || i === idx(stairs.x, stairs.y)) continue;
+        const kind = pickW(pool, random());
+        // pushed toward the wall it sits by, and slid along it
+        const along = (random() - 0.5) * 0.6, out = e ? 0.22 + random() * 0.14 : (random() - 0.5) * 0.5;
+        const jx = e ? e.ox * out + (e.oy ? along : 0) : out, jy = e ? e.oy * out + (e.ox ? along : 0) : (random() - 0.5) * 0.5;
+        decor.push({ kind, x, y, soft: true, jx: +jx.toFixed(2), jy: +jy.toFixed(2), rot: +(random() * 6.28).toFixed(2), s: +(1.15 + random() * 0.45).toFixed(2) });
+        decorTile.add(i);
+        k++;
+      }
+    }
+    // On top of crates, barrels and kegs: a bottle, candles, a plate.
+    const TOPPABLE = new Set(['crates', 'box', 'boxLarge', 'boxSmallDeco', 'barrel', 'barrelSmall', 'trunk', 'trunkLarge', 'crateDeco']);
+    for (const d of decor) if (TOPPABLE.has(d.kind) && !d.top && random() < 0.55) d.top = ['bottleSmallG', 'bottleBrown', 'candles3', 'plateSmall', 'candleMelted', 'bottleGreenC'][int(6)];
   }
   if (arenaRoom) {
     const a = arenaRoom, gates = [];
@@ -4446,7 +4868,7 @@ function layoutLevel() {
   levelGroup.clear();
   $('bars').innerHTML = '';
   for (const item of items) if (!item.taken || item.kind === 'chest' || item.kind === 'shrine') { item.mesh = makeItem(item); levelGroup.add(item.mesh); }
-  for (const s of sconces) { s.mesh = makeSconce(s); levelGroup.add(s.mesh); }
+  for (const s of sconces) { s.mesh = makeSconce(s); s.mesh.userData.flame.visible = !!s.lit; levelGroup.add(s.mesh); }
   for (const d of decor) { d.mesh = makeDecor(d); levelGroup.add(d.mesh); }
   for (const t of traps) { t.mesh = makeTrap(t); levelGroup.add(t.mesh); }
   indexHazards();
@@ -4459,6 +4881,81 @@ function layoutLevel() {
   playerMesh.position.set(P.x, 0, P.y);
   playerMesh.rotation.y = P.face;
   camFocus.copy(playerMesh.position);
+  curRegion = -1; snapView = true;
+  buildShade();
+}
+
+// ---------- contact shadows: soft darkening where floors meet walls, ledges and furniture ----------
+// Painted once per level into a canvas per floor height, blurred, and laid just above the floor tiles.
+// A real-time occlusion pass would cost a second render every frame; this costs nothing after it is built.
+const SHADE_PX = 16;
+let shadeLayers = [], shadeBase = [];
+// A canvas the size of the map, opaque on the tiles that pass the test (for masking in one go).
+function tileMask(test) {
+  const c = document.createElement('canvas'); c.width = W * SHADE_PX; c.height = H * SHADE_PX;
+  const g = c.getContext('2d'); g.fillStyle = '#000';
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (test(idx(x, y))) g.fillRect(x * SHADE_PX, y * SHADE_PX, SHADE_PX, SHADE_PX);
+  return c;
+}
+function buildShade() {
+  for (const l of shadeLayers) { scene.remove(l.mesh); l.tex.dispose(); l.mesh.material.dispose(); }
+  shadeLayers = []; shadeBase = [];
+  if (!ART.ready) return;
+  const levels = [...new Set(Array.from({ length: W * H }, (_, i) => map[i] ? hmap[i] : null).filter(v => v !== null))];
+  const solidAt = (x, y, lv) => !inb(x, y) || map[idx(x, y)] === 0 || hmap[idx(x, y)] > lv;
+  for (const lv of levels) {
+    const raw = document.createElement('canvas'); raw.width = W * SHADE_PX; raw.height = H * SHADE_PX;
+    const g = raw.getContext('2d'), P2 = SHADE_PX;
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+      const i = idx(x, y);
+      if (!map[i] || hmap[i] !== lv) continue;
+      const px = x * P2, py = y * P2;
+      // wall bases and ledge feet: a band along each solid edge, stronger in inside corners
+      g.fillStyle = 'rgba(0,0,0,0.8)';
+      if (solidAt(x, y - 1, lv)) g.fillRect(px, py, P2, P2 * 0.34);
+      if (solidAt(x, y + 1, lv)) g.fillRect(px, py + P2 * 0.66, P2, P2 * 0.34);
+      if (solidAt(x - 1, y, lv)) g.fillRect(px, py, P2 * 0.34, P2);
+      if (solidAt(x + 1, y, lv)) g.fillRect(px + P2 * 0.66, py, P2 * 0.34, P2);
+      g.fillStyle = 'rgba(0,0,0,0.55)';
+      for (const [dx, dy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) if (solidAt(x + dx, y + dy, lv)) g.fillRect(px + (dx > 0 ? P2 * 0.7 : 0), py + (dy > 0 ? P2 * 0.7 : 0), P2 * 0.3, P2 * 0.3);
+    }
+    // under furniture: a soft blob, bigger for things that block
+    for (const d of decor) {
+      if (d.dx !== undefined || !map[idx(d.x, d.y)] || hmap[idx(d.x, d.y)] !== lv || d.kind === 'doorway') continue;
+      const r = (d.soft ? 0.22 : 0.42) * P2 * (d.s ?? 1);
+      const cx = (d.x + 0.5 + (d.jx ?? 0) + (d.wall ? d.wall[0] * (WALL_PUSH[d.kind] ?? 0.15) : 0)) * P2, cy = (d.y + 0.5 + (d.jy ?? 0) + (d.wall ? d.wall[1] * (WALL_PUSH[d.kind] ?? 0.15) : 0)) * P2;
+      const grd = g.createRadialGradient(cx, cy, r * 0.2, cx, cy, r * 1.4);
+      grd.addColorStop(0, `rgba(0,0,0,${d.soft ? 0.45 : 0.8})`); grd.addColorStop(1, 'rgba(0,0,0,0)');
+      g.fillStyle = grd; g.fillRect(cx - r * 1.5, cy - r * 1.5, r * 3, r * 3);
+    }
+    const soft = document.createElement('canvas'); soft.width = raw.width; soft.height = raw.height;
+    const sg = soft.getContext('2d');
+    sg.filter = `blur(${SHADE_PX * 0.32}px)`; sg.drawImage(raw, 0, 0); sg.filter = 'none';
+    // only over this level's own floor: the blur must not spill onto walls' tops or other levels
+    sg.globalCompositeOperation = 'destination-in';
+    sg.drawImage(tileMask(i => map[i] && hmap[i] === lv), 0, 0);
+    sg.globalCompositeOperation = 'source-over';
+    const out = document.createElement('canvas'); out.width = raw.width; out.height = raw.height;
+    const tex = new THREE.CanvasTexture(out); tex.colorSpace = THREE.SRGBColorSpace;
+    const mesh = new THREE.Mesh(new THREE.PlaneGeometry(W, H).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, opacity: DARK ? 1 : 0.8 }));
+    mesh.position.set(W / 2 - 0.5, lv * LH + 0.035, H / 2 - 0.5);
+    mesh.renderOrder = 1;
+    scene.add(mesh);
+    shadeLayers.push({ mesh, tex, out, soft, lv });
+  }
+  maskShade();
+}
+// Shadows show only where you have explored, like the floor itself.
+function maskShade() {
+  for (const l of shadeLayers) {
+    const g = l.out.getContext('2d');
+    g.clearRect(0, 0, l.out.width, l.out.height);
+    g.drawImage(l.soft, 0, 0);
+    g.globalCompositeOperation = 'destination-in';
+    g.drawImage(tileMask(i => seenTile(i)), 0, 0);
+    g.globalCompositeOperation = 'source-over';
+    l.tex.needsUpdate = true;
+  }
 }
 
 function applyTheme() {
@@ -4551,6 +5048,80 @@ function lineClear(x0, y0, x1, y1) {
   return true;
 }
 
+// ---------- the diorama view: one room at a time, framed from a fixed three-quarter angle ----------
+// regionMap tags each floor tile with its room (1, 2, ...) or 0 for corridors and halls.
+let VIEW = 'diorama', regionMap = new Uint8Array(W * H), curRegion = -1, shown = new Uint8Array(W * H);
+let roomBox = null, fadeLevel = 0, viewFocus = new THREE.Vector3(), viewDist = 14, snapView = true;
+const DIO_DIR = new THREE.Vector3(-0.62, 0.78, 0.62).normalize();      // camera sits south-west of what it looks at
+const diorama = () => VIEW === 'diorama';
+const seenTile = i => diorama() ? !!shown[i] : !!explored[i];
+const regionAt = (x, y) => { const tx = Math.round(x), ty = Math.round(y); return inb(tx, ty) ? regionMap[idx(tx, ty)] : 0; };
+// Which region the hero is in. A doorway tile next to the room you are in still counts as that room,
+// so stepping through a one-tile gap between rooms doesn't flicker between views.
+function pickRegion(px, py) {
+  const i = idx(px, py), rid = regionMap[i];
+  if (rid) return rid;
+  if (curRegion > 0 && DIRS.some(([dx, dy]) => inb(px + dx, py + dy) && regionMap[idx(px + dx, py + dy)] === curRegion)) return curRegion;
+  return 0;
+}
+function buildShown(rid) {
+  shown.fill(0);
+  if (rid > 0) {
+    let x0 = W, y0 = H, x1 = 0, y1 = 0;
+    const cells = [];
+    for (let i = 0; i < W * H; i++) if (regionMap[i] === rid) { cells.push(i); const x = i % W, y = (i / W) | 0; x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
+    roomBox = { x0, y0, x1, y1 };
+    // the room, two steps into each exit, and every wall touching either
+    let front = cells.slice();
+    for (const i of cells) shown[i] = 1;
+    for (let step = 0; step < 2; step++) {
+      const next = [];
+      for (const i of front) { const x = i % W, y = (i / W) | 0; for (const [dx, dy] of DIRS) { const j = idx(x + dx, y + dy); if (inb(x + dx, y + dy) && !shown[j] && map[j] && !regionMap[j]) { shown[j] = 1; next.push(j); } } }
+      front = next;
+    }
+  } else {
+    roomBox = null;
+    for (let i = 0; i < W * H; i++) if (vis[i] && map[i] && (!regionMap[i] || Math.hypot(i % W - P.x, ((i / W) | 0) - P.y) < 1.6)) shown[i] = 1;
+  }
+  for (let i = 0; i < W * H; i++) if (shown[i] && map[i]) {
+    const x = i % W, y = (i / W) | 0;
+    for (const [dx, dy] of NEAR8) { const j = idx(x + dx, y + dy); if (inb(x + dx, y + dy) && map[j] === 0) shown[j] = 2; }
+  }
+  for (let i = 0; i < W * H; i++) if (shown[i]) explored[i] = 1;
+}
+// Called whenever the hero changes tile: a new room flips the view (a quick dip to black).
+function updateRegion() {
+  if (!diorama() || !map) return;
+  const rid = pickRegion(Math.round(P.x), Math.round(P.y));
+  if (rid !== curRegion) {
+    if (curRegion !== -1) fadeLevel = 1;
+    curRegion = rid;
+    snapView = true;
+  }
+  buildShown(curRegion);
+  if (curRegion > 0) for (let i = 0; i < W * H; i++) vis[i] = shown[i] ? 1 : 0;
+}
+// Where the camera looks and from how far: a room is framed whole, a corridor follows you.
+function viewTarget() {
+  const aspect = innerWidth / innerHeight, tanH = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
+  if (roomBox && curRegion > 0) {
+    const w = roomBox.x1 - roomBox.x0 + 1, h = roomBox.y1 - roomBox.y0 + 1, s = w + h;
+    viewFocus.set((roomBox.x0 + roomBox.x1) / 2 + 0.25, 0, (roomBox.y0 + roomBox.y1) / 2 - 0.25);
+    viewDist = Math.max((0.47 * s / 2 + 1.1) / tanH, (0.72 * s / 2 + 0.9) / (tanH * aspect)) * 1.06;
+  } else {
+    viewFocus.set(playerMesh.position.x, 0, playerMesh.position.z);
+    viewDist = Math.max(9.5 / (2 * tanH), 13 / (2 * tanH * aspect));
+  }
+}
+function setView(v) {
+  VIEW = v; saved.set('view', v);
+  camera.fov = v === 'diorama' ? 24 : 50; camera.updateProjectionMatrix();
+  scene.fog = v === 'diorama' ? null : sceneFog;
+  curRegion = -1;
+  computeVisible(); refreshFog(); refreshLights();
+  msg(v === 'diorama' ? 'Diorama view: one room at a time. (C switches back.)' : 'Follow view. (C for the diorama view.)');
+}
+
 function computeVisible() {
   vis.fill(0);
   const px = Math.round(P.x), py = Math.round(P.y), R = sight();
@@ -4565,6 +5136,7 @@ function computeVisible() {
   }
   for (let i = 0; i < W * H; i++) if (vis[i]) explored[i] = 1;
   playerTileX = px; playerTileY = py;
+  updateRegion();
   playerBfs = bfs(px, py);
 }
 
@@ -4582,18 +5154,27 @@ function wallCutTarget(i) {
   const e = (dx / 2.7) ** 2 + ((dz - 1.3) / 1.9) ** 2;
   return THREE.MathUtils.clamp((1 - e) / 0.45, 0, 1) * THREE.MathUtils.clamp((dz - 0.15) / 0.5, 0, 1);
 }
+// Diorama: a room's south and west walls are cut to stubs; in a corridor, walls between you and the camera sink.
+function dioramaCut(i) {
+  const x = i % W, y = (i / W) | 0;
+  if (roomBox && curRegion > 0) return y > roomBox.y1 || x < roomBox.x0 ? 1 : 0;
+  const dx = x - P.x, dz = y - P.y, toward = (-dx + dz) * 0.707, side = (dx + dz) * 0.707;
+  if (toward < 0.15) return 0;
+  const e = (side / 2.6) ** 2 + ((toward - 1.4) / 2.1) ** 2;
+  return THREE.MathUtils.clamp((1 - e) / 0.45, 0, 1) * THREE.MathUtils.clamp((toward - 0.15) / 0.5, 0, 1);
+}
 function updateWallCut(dt) {
   if (!P || !explored) return;
-  const touched = new Set();
+  const touched = new Set(), dio = diorama();
   for (const t of tileInst) {
     if (!t.wall) continue;
-    const near = Math.abs(t.i % W - P.x) < 4 && (t.i / W | 0) - P.y > -1 && (t.i / W | 0) - P.y < 4.5;
+    const near = dio ? !!shown[t.i] : Math.abs(t.i % W - P.x) < 4 && (t.i / W | 0) - P.y > -1 && (t.i / W | 0) - P.y < 4.5;
     if (!near && t.cut < 0.002) continue;
-    const goal = near ? wallCutTarget(t.i) : 0;
+    const goal = near ? (dio ? dioramaCut(t.i) : wallCutTarget(t.i)) : 0;
     const next = THREE.MathUtils.damp(t.cut, goal, 7, dt);
     if (Math.abs(next - t.cut) < 0.0005) continue;
     t.cut = Math.abs(next - goal) < 0.002 ? goal : next;
-    if (explored[t.i]) { t.mesh.setMatrixAt(t.n, wallMatrix(t)); touched.add(t.mesh); }
+    if (seenTile(t.i)) { t.mesh.setMatrixAt(t.n, wallMatrix(t)); touched.add(t.mesh); }
   }
   for (const m of touched) m.instanceMatrix.needsUpdate = true;
 }
@@ -4601,21 +5182,26 @@ function updateWallCut(dt) {
 function refreshFog() {
   const dim = DARK ? 0.3 : 0.6;
   for (const t of tileInst) {
-    t.mesh.setMatrixAt(t.n, explored[t.i] ? wallMatrix(t) : _zero);
+    t.mesh.setMatrixAt(t.n, seenTile(t.i) ? wallMatrix(t) : _zero);
     t.mesh.setColorAt(t.n, _c.setScalar(vis[t.i] ? 1 : dim).multiply(themeTint));
   }
   for (const m of [floorMesh, wallMesh, ...Object.values(artFloors), ...Object.values(artWalls), ...Object.values(artLevel), artPosts]) if (m) { m.instanceMatrix.needsUpdate = true; m.instanceColor.needsUpdate = true; }
-  for (const d of decor) if (d.mesh) d.mesh.visible = !!explored[idx(d.x, d.y)];
-  for (const t of traps) if (t.mesh) t.mesh.visible = !!explored[idx(t.x, t.y)];
-  for (const h of hazards) if (h.mesh) h.mesh.visible = !h.gone && (h.tiles ? h.tiles.some(i => explored[i]) : !!explored[idx(h.x, h.y)]);
-  for (const item of items) if (item.mesh) item.mesh.visible = !!explored[idx(item.x, item.y)];
-  for (const s of sconces) s.mesh.visible = !!explored[idx(s.x, s.y)];
-  stairsMesh.visible = !!explored[idx(stairs.x, stairs.y)];
+  // In the diorama view, hangings on the cut-down near walls are hidden with them.
+  const nearCut = (x, y) => diorama() && roomBox && (y > roomBox.y1 || x < roomBox.x0);
+  for (const d of decor) if (d.mesh) d.mesh.visible = seenTile(idx(d.x, d.y)) && !(d.dx !== undefined && d.kind !== 'doorway' && nearCut(d.x, d.y));
+  for (const t of traps) if (t.mesh) t.mesh.visible = seenTile(idx(t.x, t.y));
+  for (const h of hazards) if (h.mesh) h.mesh.visible = !h.gone && (h.tiles ? h.tiles.some(i => seenTile(i)) : seenTile(idx(h.x, h.y)));
+  for (const item of items) if (item.mesh) item.mesh.visible = seenTile(idx(item.x, item.y));
+  for (const s of sconces) s.mesh.visible = seenTile(idx(s.x, s.y)) && !nearCut(s.x, s.y);
+  stairsMesh.visible = seenTile(idx(stairs.x, stairs.y));
+  const ex = diorama() ? shown.reduce((n, v) => n * 31 + v, 7) + curRegion : explored.reduce((n, v) => n + v, 0);
+  if (ex !== shadeExplored) { shadeExplored = ex; maskShade(); }
 }
+let shadeExplored = -1;
 
 function refreshLights() {
   const fires = hazards.filter(h => h.kind === 'brazier' && h.lit && explored[idx(h.x, h.y)]).map(h => ({ x: h.x, y: h.y, dx: 0, dy: 0, b: true }));
-  const near = sconces.filter(s => explored[idx(s.x, s.y)]).concat(fires)
+  const near = sconces.filter(s => s.lit && explored[idx(s.x, s.y)]).concat(fires)
     .map(s => ({ s, d: Math.hypot(s.x - P.x, s.y - P.y) })).filter(o => o.d < 13)
     .sort((a, b) => a.d - b.d).slice(0, 4);
   sconceLights.forEach((l, i) => {
@@ -4737,11 +5323,31 @@ const ATTACK_SPEED = { '1H_Melee_Attack_Stab': 2.4, '2H_Melee_Attack_Chop': 2, '
 function bump(obj, dx, dy, move = null) {
   obj.userData.bump = { dx, dy, t: 0 };
   const name = move ?? (obj.userData.attacks ? anyOf(obj.userData.attacks) : obj.userData.attack ?? '1H_Melee_Attack_Chop');
-  anim(obj, name, ATTACK_SPEED[name] ?? 1.8);
+  anim(obj, name, (ATTACK_SPEED[name] ?? 1.8) / (obj === playerMesh ? PACE.dur : 1));
   if (obj.userData.attack !== '1H_Ranged_Shoot') sfx('swing', 0.4, obj === playerMesh ? 1 : 0.85);
 }
 
 // ---------- hud & pickups ----------
+// Heat bar, every frame: fill and colour by heat and the blade's salts, plus what the torch is burning.
+let heatHudKey = '';
+function heatHud() {
+  if (!P?.blade) return;
+  const h = P.heat ?? 0, t = heatTier(h), F = SALT[P.blade[0]], [A, B] = P.mix;
+  const fill = $('heatfill');
+  fill.style.width = `${h}%`;
+  fill.style.background = t === 3 ? '#fff' : P.blade[1] ? `linear-gradient(90deg, ${F.flame}, ${SALT[P.blade[1]].flame})` : F.flame;
+  fill.style.boxShadow = `0 0 ${4 + h / 8}px ${F.flame}`;
+  const cnt = k => k === 'pitch' ? '' : ` ×${P.salts[k] ?? 0}`;
+  const key = `${Math.round(h)}|${t}|${P.blade.join()}|${P.mix.join()}|${cnt(A)}${B ? cnt(B) : ''}|${heatingNow}|${P.cd[2] > 0.05}`;
+  if (key === heatHudKey) return;
+  heatHudKey = key;
+  $('heattext').innerHTML = `<b style="color:${t === 0 ? 'var(--muted)' : F.flame}">${HEAT_NAMES[t]}</b> ${bladeSalts().map(k => SALT[k].name.toLowerCase()).join('+')} ${Math.round(h)}% · ×${heatMult().toFixed(2)} dmg${t >= 2 ? ` · ${bladeSalts().map(k => SALT[k].short).join(', ')}` : ''}`;
+  $('mixtext').innerHTML = `Torch: <b style="color:${SALT[A].flame}">${SALT[A].name}${cnt(A)}</b>${B ? ` + <b style="color:${SALT[B].flame}">${SALT[B].name}${cnt(B)}</b>` : ''} → [3] ${A === 'pitch' && !B ? 'Torch Flare' : burstName(A, B)}`;
+  $('skH').classList.toggle('heating', heatingNow);
+  $('skH').querySelector('span').textContent = heatingNow ? 'heating…' : 'hold';
+  $('skF').querySelector(':scope > span').innerHTML = `<span style="color:${SALT[A].flame}">${B ? SALT[A].name.slice(0, 4) : SALT[A].name}</span>${B ? `+<span style="color:${SALT[B].flame}">${SALT[B].name.slice(0, 4)}</span>` : ''}`;
+}
+
 function updateHud() {
   score = gold + goldSpent + kills * 10 + (floorNo - 1) * 100;
   $('floorno').textContent = `FLOOR ${floorNo}`;
@@ -4749,7 +5355,7 @@ function updateHud() {
   $('hptext').textContent = `${Math.max(0, P.hp)} / ${P.maxHp}`;
   $('potions').textContent = P.potions;
   $('gold').textContent = gold;
-  $('atk').textContent = `${S.min + S.flat}-${S.max + S.flat}`;
+  $('atk').textContent = `${S.min + S.flat}-${S.max + S.flat} (×heat)`;
   $('arm').textContent = `${Math.round(armorRed() * 100)}%`;
   const wBase = P.gear.weapon?.base ?? 'none', st = STYLES[wBase] ?? STYLES.none;
   $('style').textContent = `${P.gear.weapon ? wBase : 'Unarmed'} · ${st.name}: ${st.short}`;
@@ -4767,15 +5373,9 @@ function updateHud() {
     dEl.classList.toggle('cool', (P.dodgeCd ?? 0) > 0.05);
     dEl.querySelector('span').textContent = (P.dodgeCd ?? 0) > 0.05 ? `${P.dodgeCd.toFixed(1)}s` : 'ready';
   }
-  JEWELRY.forEach((k, i) => {
-    const el = $(`sk${5 + i}`), sp = pieceSpell(P.gear[k]);
-    el.style.display = sp ? '' : 'none';
-    if (!sp) return;
-    el.style.setProperty('--c', `var(--${sp.color})`);
-    el.querySelector('b').textContent = `${4 + i} ${sp.S.name}`;
-    el.classList.toggle('cool', P.spellCd[i] > 0.05);
-    el.querySelector('span').textContent = P.spellCd[i] > 0.05 ? `${P.spellCd[i].toFixed(1)}s` : 'ready';
-  });
+  const dark = sconces?.filter(o => !o.lit).length ?? 0;
+  $('sconcetext').textContent = floorLit ? '✦ FLOOR LIT' : vigil ? '✦ VIGIL' : `✦ ${(sconces?.length ?? 0) - dark}/${sconces?.length ?? 0} sconces`;
+  $('sconcetext').classList.toggle('done', !!floorLit);
   $('sk3').querySelector('span').textContent = `${P.potions} left`;
   $('sk3').classList.toggle('cool', P.potions === 0);
   $('relics').innerHTML = '';
@@ -4789,7 +5389,7 @@ function updateHud() {
   }
   const onStairs = stairs && Math.hypot(P.x - stairs.x, P.y - stairs.y) < 0.85;
   const onShrine = !onStairs && shrineHere();
-  $('hint').textContent = onStairs ? 'Press E to descend' : onShrine ? 'Press E to commune with Gem Shrine' : gearHere() ? 'G equip · X scrap' : '';
+  $('hint').textContent = onStairs ? (floorLit ? 'Press E to descend' : 'Sealed: relight every sconce first') : sconceHere() ? 'E (or hold R) to relight the sconce' : onShrine ? 'Press E to commune with the Alchemist\'s Shrine' : gearHere() ? 'G equip · X break down' : '';
 }
 
 function shrineHere() {
@@ -4798,25 +5398,19 @@ function shrineHere() {
 }
 
 function shrineOffers(uses = 0) {
-  const cGem = 20 + floorNo * 5 + uses * 8;
-  const cSock = 36 + floorNo * 7 + uses * 14;
+  const cSalt = 20 + floorNo * 5 + uses * 8;
+  const cRare = 36 + floorNo * 7 + uses * 14;
   const cReforge = 26 + floorNo * 6 + uses * 10;
-  const sockSlot = JEWELRY.find(k => P.gear[k] && P.gear[k].sockets < 3);
-  const chipped = [...JEWELRY.flatMap(k => P.gear[k]?.gems ?? []), ...P.gems].find(g => !g.q);
-  const noAmulet = !P.gear.Amulet;
-  const sockCard = sockSlot
-    ? { act: 'socket', slot: sockSlot, cost: cSock, color: 'magenta', title: `Carve Socket · ${cSock}g`, text: `Add +1 gem socket to your ${sockSlot}`, pv: `${P.gear[sockSlot].sockets} → ${P.gear[sockSlot].sockets + 1} sockets (max 3)` }
-    : chipped
-      ? { act: 'polish', cost: cSock, color: 'magenta', title: `Polish Gem · ${cSock}g`, text: `Polish ${gemName(chipped)} into Flawless`, pv: '1.6× passive & +35% spell power' }
-      : noAmulet
-        ? { act: 'amulet', cost: cSock, color: 'magenta', title: `Forge Amulet · ${cSock}g`, text: 'Craft a Rare 2-socket Amulet', pv: 'Unlocks your second spell slot [5]' }
-        : { act: 'flawless', cost: cSock, color: 'magenta', title: `Flawless Gem · ${cSock}g`, text: 'Receive a random Flawless gem', pv: 'Pure elemental power' };
+  const most = SALTS.filter(k => (P.salts[k] ?? 0) >= 4).sort((a, b) => P.salts[b] - P.salts[a])[0];
+  const rareCard = most
+    ? { act: 'transmute', el: most, cost: Math.round(cRare * 0.5), color: 'magenta', title: `Transmute · ${Math.round(cRare * 0.5)}g`, text: `Turn 4 ${SALT[most].name} into 2 of a rare salt`, pv: 'Lithium, Phosphor, Titanium or Quicksilver' }
+    : { act: 'rare', cost: cRare, color: 'magenta', title: `Rare Salt · ${cRare}g`, text: 'Receive 2 of a rare salt', pv: 'Lithium, Phosphor, Titanium or Quicksilver' };
   const refSlot = ['weapon', ...SLOTS, ...JEWELRY].find(k => P.gear[k] && !P.gear[k].unique) ?? 'weapon';
   const refGear = P.gear[refSlot];
   const refName = refSlot === 'weapon' ? (refGear?.base ?? 'Weapon') : refSlot;
   return [
-    { act: 'gem', cost: cGem, color: 'cyan', title: `Cut a Gem · ${cGem}g`, text: 'Choose 1 of 3 elemental gems', pv: 'Higher chance of Flawless quality' },
-    sockCard,
+    { act: 'salt', cost: cSalt, color: 'cyan', title: `Grind Salts · ${cSalt}g`, text: 'Choose 1 of 3 bundles of salt', pv: 'Bigger bundles than a chest' },
+    rareCard,
     { act: 'reforge', slot: refSlot, cost: cReforge, color: 'yellow', title: `Reforge ${refName} · ${cReforge}g`, text: `Reroll stats & affixes at iLvl ${floorNo + 1}`, pv: 'Keeps rarity, 45% chance to upgrade tier!' },
   ];
 }
@@ -4850,32 +5444,16 @@ function buyShrine(i) {
   choice.uses = uses + 1;
   burst(P.x, 0.9, P.y, card.color, 34, 3, -2);
   [523, 784, 1046].forEach((f, k) => setTimeout(() => sound(f, 0.18, 'triangle', f * 1.2, 0.05), k * 55));
-  if (card.act === 'gem') {
-    choice = rollGems(0.25 + floorNo * 0.02);
-    msg('The shrine splits light into three stones. Choose one.');
+  if (card.act === 'salt') {
+    choice = rollSalts(0.25 + floorNo * 0.02);
+    msg('The shrine grinds three bundles of salt. Choose one.');
     showChoice(); updateHud(); save();
     return;
   }
-  if (card.act === 'socket') {
-    const g = P.gear[card.slot];
-    g.sockets = Math.min(3, g.sockets + 1);
-    fillSockets();
-    recalc();
-    popup(P.x, P.y, `+1 ${card.slot.toUpperCase()} SOCKET!`, 'magenta', 2.2);
-    msg(`A new socket opens in your ${g.name} (${g.sockets} sockets).`);
-  } else if (card.act === 'polish') {
-    const ch = [...JEWELRY.flatMap(k => P.gear[k]?.gems ?? []), ...P.gems].find(g => !g.q);
-    if (ch) { ch.q = 1; recalc(); popup(P.x, P.y, `FLAWLESS ${ELEMENTS[ch.el].name.toUpperCase()}!`, ELEMENTS[ch.el].color, 2.2); msg(`Polished into a ${gemName(ch)}!`); }
-  } else if (card.act === 'amulet') {
-    P.gear.Amulet = makeJewel('Amulet', 2, floorNo + 1, { sockets: 2 });
-    fillSockets(); recalc();
-    popup(P.x, P.y, 'AMULET FORGED!', 'magenta', 2.2);
-    msg(`Equipped ${P.gear.Amulet.name}!`);
-  } else if (card.act === 'flawless') {
-    const g = { el: EL_ORDER[int(EL_ORDER.length)], q: 1 };
-    addGem(g);
-    popup(P.x, P.y, gemName(g), ELEMENTS[g.el].color, 2.2);
-    msg(`The shrine bestows a ${gemName(g)}.`);
+  if (card.act === 'transmute' || card.act === 'rare') {
+    if (card.act === 'transmute') P.salts[card.el] -= 4;
+    const k = RARE_SALTS[int(RARE_SALTS.length)];
+    grantSalt(k, 2, card.act === 'transmute' ? `The ${SALT[card.el].name.toLowerCase()} boils away, leaving` : 'The shrine yields');
   } else if (card.act === 'reforge') {
     const old = P.gear[card.slot];
     if (!old || old.unique) {
@@ -4885,9 +5463,8 @@ function buyShrine(i) {
     } else {
       const nextTier = Math.min(4, old.tier + (random() < 0.45 ? 1 : 0));
       const fresh = isJewel(old)
-        ? makeJewel(old.slot, nextTier, floorNo + 1, { sockets: Math.max(old.sockets, nextTier >= 3 ? 3 : 2) })
+        ? makeJewel(old.slot, nextTier, floorNo + 1)
         : makeGear(floorNo + 1, 0, { slot: old.slot, tier: nextTier, ...(old.slot === 'weapon' ? { base: old.base } : {}) });
-      if (isJewel(fresh)) fresh.gems = old.gems ?? [];
       P.gear[card.slot] = fresh;
       recalc();
       popup(P.x, P.y, nextTier > old.tier ? 'TIER UPGRADE!' : 'REFORGED!', RARITIES[fresh.tier].color, 2.2);
@@ -4900,8 +5477,8 @@ function buyShrine(i) {
 function showChoice() {
   $('choice').classList.toggle('show', !!choice && state !== 'title');
   if (!choice) return;
-  const gems = choice.kind === 'gem', shrine = choice.kind === 'shrine';
-  $('choice').querySelector('h2').textContent = shrine ? `GEM SHRINE · ${gold} GOLD` : gems ? 'CHOOSE A GEM' : 'CHOOSE A RELIC';
+  const gems = choice.kind === 'salt', shrine = choice.kind === 'shrine';
+  $('choice').querySelector('h2').textContent = shrine ? `ALCHEMIST'S SHRINE · ${gold} GOLD` : gems ? 'CHOOSE SALTS' : 'CHOOSE A RELIC';
   $('choice-leave').classList.toggle('show', shrine);
   $('choice-foot').textContent = shrine ? 'Press 1, 2 or 3 to buy · E or 4 to step away' : 'Press 1, 2 or 3, or click one';
   const cards = shrine ? shrineOffers(choice.uses ?? 0) : null;
@@ -4920,12 +5497,12 @@ function showChoice() {
       return;
     }
     if (gems) {
-      const E = ELEMENTS[opt.el];
-      b.style.setProperty('--c', `var(--${E.color})`);
-      b.innerHTML = `<span class="key">${i + 1}</span>${gemPip(opt)}<b></b><span></span><span class="pv"></span>`;
-      b.querySelector('b').textContent = gemName(opt);
-      b.querySelectorAll('span')[1].textContent = E.passive(gemQ(opt));
-      b.querySelector('.pv').textContent = gemPreview(opt);
+      const E = SALT[opt.el];
+      b.style.setProperty('--c', E.flame);
+      b.innerHTML = `<span class="key">${i + 1}</span><i class="gem" style="--c:${E.flame}"></i><b></b><span></span><span class="pv"></span>`;
+      b.querySelector('b').textContent = `${opt.n} × ${E.name}`;
+      b.querySelectorAll('span')[1].textContent = `${FAMILIES[E.fam].name} · ${RARE_NAMES[E.rare]}. ${E.text}`;
+      b.querySelector('.pv').textContent = saltPreview(opt);
       return;
     }
     const r = RELICS[opt];
@@ -4945,15 +5522,14 @@ function rollRelics() {
 
 function chooseRelic(i) {
   if (choice?.kind === 'shrine') { buyShrine(i); return; }
-  if (choice?.kind === 'gem') {
-    const gem = choice.opts[i];
-    if (!gem) return;
+  if (choice?.kind === 'salt') {
+    const o = choice.opts[i];
+    if (!o) return;
     choice = null;
     showChoice();
-    msg(`You take the ${gemName(gem)}.`);
-    burst(P.x, 1, P.y, ELEMENTS[gem.el].color, 34, 3, -2);
+    burst(P.x, 1, P.y, SALT[o.el].color, 34, 3, -2);
     sfx('relic', 0.5);
-    addGem(gem);
+    grantSalt(o.el, o.n, 'You take');
     computeVisible(); refreshFog(); updateHud(); save();
     return;
   }
@@ -4986,6 +5562,25 @@ function pickup() {
       popup(P.x, P.y, '+potion', 'red');
       if (!sfx('bottle', 0.5)) sound(660, 0.12, 'triangle', 990, 0.08);
       changed = true;
+    } else if (item.kind === 'food' && dist < 0.72 && P.hp < P.maxHp) {
+      item.taken = true; levelGroup.remove(item.mesh); item.mesh = null;
+      const heal = Math.min(3 + Math.floor(floorNo / 3), P.maxHp - P.hp);
+      P.hp += heal;
+      popup(P.x, P.y, `+${heal}`, 'green', 1.6);
+      msg(['Stale bread and hard cheese. Still food.', 'A cold leg of something. You eat it anyway.', 'Salted meat, long cured. It holds.'][int(3)] + ` (+${heal} health)`);
+      if (!sfx('bubble', 0.4)) sound(440, 0.15, 'triangle', 660, 0.06);
+      changed = true;
+    } else if (item.kind === 'jar' && dist < 0.72) {
+      item.taken = true; levelGroup.remove(item.mesh); item.mesh = null;
+      grantSalt(item.el, item.n ?? 2, 'A stoppered jar:');
+      if (!sfx('bottle', 0.5)) sound(880, 0.1, 'triangle', 1200, 0.06);
+      changed = true;
+    } else if (item.kind === 'page' && dist < 0.72) {
+      item.taken = true; levelGroup.remove(item.mesh); item.mesh = null;
+      const k = SALTS.filter(x => SALT[x].rare >= 1)[int(SALTS.filter(x => SALT[x].rare >= 1).length)];
+      grantSalt(k, 1, `A torn page from a Lamplighter's notes, folded round`);
+      if (!sfx('latch', 0.4)) sound(660, 0.1, 'triangle', 990, 0.05);
+      changed = true;
     } else if (item.kind === 'gold' && dist < 1.25) {
       item.taken = true; levelGroup.remove(item.mesh); item.mesh = null;
       const n = Math.round((4 + int(5) + floorNo * 2) * (1 + S.gold));
@@ -5003,9 +5598,8 @@ function pickup() {
       }
     } else if (item.kind === 'chest' && dist < 0.85) {
       item.taken = true;
-      choice = rollGems(item.vault ? 0.3 : 0);
-      if (item.vault) choice.opts[0].q = 1;
-      msg('The chest creaks open. Choose a gem.');
+      choice = rollSalts(item.vault ? 0.3 : 0);
+      msg('The chest creaks open. Choose a bundle of salts.');
       anim(playerMesh, 'Interact', 2);
       burst(P.x, 0.6, P.y, 'yellow', 30, 2.5, -3);
       if (!sfx('chest', 0.6)) noise(0.3, 0.15, 900);
@@ -5014,7 +5608,7 @@ function pickup() {
         const n = Math.round((30 + floorNo * 8) * (1 + S.gold));
         gold += n;
         popup(P.x, P.y, `+${n} gold`, 'yellow', 2.2);
-        msg('The vault chest spills its hoard. Choose a gem.');
+        msg('The vault chest spills its hoard. Choose a bundle of salts.');
       } else dropGear(Math.round(item.x), Math.round(item.y), makeGear(floorNo, luck() + 0.12), item.x, item.y);
       showChoice();
       changed = true;
@@ -5042,6 +5636,12 @@ function attackEnemy(e, dmg, color = 'yellow', crit = false) {
   if (e.hp <= 0) {
     kills++;
     e.windup = null; e.aim = null;
+    if (e.wpUntil > clock) {
+      // Phosphorus clings: the foe goes up in flames and lights its neighbours.
+      elemBurst('fire', e.x, e.y, 1.1); lightFlash(e.x, e.y, 'yellow', 45, 0.3);
+      for (const o of enemies) if (o !== e && o.hp > 0 && Math.hypot(o.x - e.x, o.y - e.y) < 2.2) applyFx(o, ['burn'], e.x, e.y);
+    }
+    if (vigil && enemies.every(o => !o.vigil || o.hp <= 0 || o === e)) setTimeout(endVigil, 600);
     multiKill();
     if (!e.minion && !KINDS[e.kind].boss && Math.random() < 0.45) spawnCoins(e.x, e.y, 2 + Math.floor(Math.random() * 3), Math.max(1, Math.round((1 + floorNo * 0.6) * (1 + (S.gold ?? 0)))));
     if (e.kind === 'wraith') {
@@ -5317,20 +5917,445 @@ function weaponStyle() {
   return { base, ...st, reach: st.reach + extraReach };
 }
 
+// ---------- the torch heats the blade ----------
+const mixName = (m = P.mix) => m.filter(Boolean).map(k => SALT[k].name).join(' + ');
+const bladeSalts = () => [...new Set(P.blade.filter(k => SALT[k]))];
+
+function updateHeat(dt, heating) {
+  const was = heatTier(P.heat);
+  if (heating) {
+    if (!heatingNow) {
+      // Starting a heating costs a pinch of each salt in the mix, unless the blade already carries this mix.
+      const same = P.blade[0] === P.mix[0] && (P.blade[1] ?? null) === (P.mix[1] ?? null) && P.heat > 5;
+      if (!same) {
+        for (let i = 1; i >= 0; i--) {
+          const k = P.mix[i];
+          if (!k || k === 'pitch') continue;
+          if ((P.salts[k] ?? 0) <= 0) { msg(`Out of ${SALT[k].name}.`); P.mix[i] = i ? null : (P.mix[1] ?? 'pitch'); if (!i) P.mix[1] = null; continue; }
+          P.salts[k]--;
+          popup(P.x, P.y + i * 0.4, `-1 ${SALT[k].name}`, SALT[k].color, 2.1 - i * 0.3);
+        }
+        if (P.heat > 5 && P.blade.join() !== P.mix.join()) popup(P.x, P.y, `${mixName()} takes the blade`, SALT[P.mix[0]].color, 2.4);
+        P.blade = [P.mix[0], P.mix[1] ?? null];
+      }
+      sound(110, 0.35, 'sawtooth', 70, 0.035);
+    }
+    P.heat = Math.min(100, P.heat + HEAT.rate * dt);
+    P.hissT = (P.hissT ?? 0) - dt;
+    if (P.hissT <= 0) { P.hissT = 0.22; noise(0.18, 0.025 + P.heat / 4000, 1800 + P.heat * 30); }
+    // Touching the flame to a dark sconce relights it.
+    const sc = sconceHere();
+    if (sc) relightSconce(sc);
+  } else {
+    let drain = HEAT.drain * dt;
+    if (wading(P) && P.heat > 0) {
+      drain *= 9;
+      if (clock > (P.quenchT ?? 0)) { P.quenchT = clock + 1.2; popup(P.x, P.y, 'quenched', 'cyan', 1.8); noise(0.3, 0.12, 5000); }
+    }
+    P.heat = Math.max(0, P.heat - drain);
+  }
+  heatingNow = heating;
+  const sNew = heating ? (P.blade.includes('magnesium') ? 1 : -2) : 0;
+  if (sNew !== heatSight) { heatSight = sNew; computeVisible(); refreshFog(); }
+  const now = heatTier(P.heat);
+  if (now > was) {
+    popup(P.x, P.y, HEAT_NAMES[now], now === 3 ? 'yellow' : SALT[P.blade[0]].color, 2.4);
+    sound(300 + now * 160, 0.12, 'triangle', 600 + now * 220, 0.05);
+  } else if (now < was && now <= 1 && was >= 2) popup(P.x, P.y, 'blade cooling', 'muted', 2.2);
+}
+
+// T cycles the first salt (the blade's mark), Y the second (the burst's form and mark).
+function cycleMix(slot) {
+  const have = SALT_KEYS.filter(k => k === 'pitch' || (P.salts[k] ?? 0) > 0 || P.mix.includes(k));
+  if (slot === 0) {
+    const list = have.filter(k => k !== P.mix[1]);
+    P.mix[0] = list[(list.indexOf(P.mix[0]) + 1) % list.length];
+  } else {
+    const list = [null, ...have.filter(k => k !== P.mix[0])];
+    P.mix[1] = list[(list.indexOf(P.mix[1] ?? null) + 1) % list.length];
+  }
+  const k = P.mix[slot];
+  if (k) { msg(`${SALT[k].name}${k === 'pitch' ? '' : ` (${P.salts[k] ?? 0} left)`}: ${SALT[k].text} Burst: ${burstName(P.mix[0], P.mix[1])}.`); popup(P.x, P.y, SALT[k].name, SALT[k].color, 2.2); }
+  else msg(`Second salt cleared. Burst: ${burstName(P.mix[0])}.`);
+  if (have.length === 1) msg('Only pitch in the torch. Break down gear (X) and open chests for salts.');
+  sound(520 + slot * 140, 0.06, 'triangle', 780, 0.04);
+  computeVisible(); refreshFog();
+  updateHud();
+}
+
+// ---------- marks and reactions ----------
+// A foe standing in water (not ice), or soaked by steam, counts as wet.
+const isWet = e => clock < (e.wetUntil ?? 0) || (() => { const h = onPuddle(e); return !!h && h.state !== 'ice'; })();
+const wetMark = e => isWet(e) && clock > (e.wetCd ?? 0);
+const markOf = e => {
+  if (e.mark && clock < e.mark.until) return { el: e.mark.el, kind: 'salt' };
+  const inn = INNATE[KINDS[e.kind].elem];
+  if (inn && clock > (e.innateCd ?? 0)) return { el: inn, kind: 'innate' };
+  return wetMark(e) ? { el: 'water', kind: 'water' } : null;
+};
+// A salt lands on a foe: if a different salt (or water) marks it, they react; otherwise the salt leaves its mark.
+// Alkali always goes for the water first.
+function tryReact(e, el, power) {
+  if (e.hp <= 0 || !SALT[el]) return false;
+  let m = SALT[el].fam === 'alkali' && wetMark(e) ? { el: 'water', kind: 'water' } : markOf(e);
+  if (m && m.el !== el) {
+    if (m.kind === 'innate') e.innateCd = clock + 3;
+    else if (m.kind === 'water') { e.wetCd = clock + 1.5; e.wetUntil = 0; }
+    else e.mark = null;
+    react(e, m.el, el, power);
+    return true;
+  }
+  if (!KINDS[e.kind].elem || INNATE[KINDS[e.kind].elem] !== el) e.mark = { el, until: clock + 6 };
+  return false;
+}
+
+// Ground effects: burning sulphur and toxic pools, and phosphorus smoke that hides you from foes.
+let pools = [], smokes = [];
+function addPool(x, y, kind, r = 1.1, dur = 4.5) {
+  if (!isFloor(Math.round(x), Math.round(y)) || pools.length > 12) return;
+  const col = kind === 'sulfur' ? SALT.brimstone.flame : SALT.copper.flame;
+  const disc = new THREE.Mesh(spellGeo('disc'), spellMat(col, 0.38, 'disc'));
+  disc.scale.setScalar(r); disc.position.set(x, heightAt(x, y) + 0.04, y);
+  scene.add(disc);
+  pools.push({ x, y, r, kind, until: clock + dur, tick: 0, mesh: disc });
+}
+function addSmoke(x, y, r = 1.7, dur = 5) { if (smokes.length < 6) smokes.push({ x, y, r, until: clock + dur }); }
+const inSmoke = (x, y) => smokes.some(c => Math.hypot(c.x - x, c.y - y) < c.r);
+function smokeBlocks(x0, y0, x1, y1) {
+  for (const c of smokes) {
+    const dx = x1 - x0, dy = y1 - y0, L = dx * dx + dy * dy || 1, t = Math.max(0, Math.min(1, ((c.x - x0) * dx + (c.y - y0) * dy) / L));
+    if (Math.hypot(x0 + dx * t - c.x, y0 + dy * t - c.y) < c.r) return true;
+  }
+  return false;
+}
+function updateGround(wdt, dt) {
+  for (let i = pools.length - 1; i >= 0; i--) {
+    const q = pools[i], left = q.until - clock;
+    q.mesh.material.opacity = 0.38 * Math.min(1, left);
+    if (Math.random() < dt * 14) emit(q.x + rnd(q.r * 0.7), heightAt(q.x, q.y) + 0.1, q.y + rnd(q.r * 0.7), 0, 0.6 + Math.random() * 0.6, 0, q.kind === 'sulfur' ? SALT.brimstone.flame : SALT.copper.flame, 0.5, 0.3, 0.07, 1.5, 1.2);
+    if ((q.tick -= wdt) <= 0) {
+      q.tick = 0.5;
+      for (const e of enemies) {
+        if (e.hp <= 0 || Math.hypot(e.x - q.x, e.y - q.y) > q.r + KINDS[e.kind].r * 0.5) continue;
+        if (q.kind === 'sulfur') { dotHit(e, 1 + Math.floor(floorNo / 4), 'blue'); if (e.hp > 0) applyFx(e, ['burn'], q.x, q.y); }
+        else applyFx(e, ['poison'], q.x, q.y);
+      }
+    }
+    if (left <= 0) { scene.remove(q.mesh); pools.splice(i, 1); }
+  }
+  for (let i = smokes.length - 1; i >= 0; i--) {
+    const c = smokes[i], left = c.until - clock;
+    if (Math.random() < dt * 22 * Math.min(1, left)) {
+      const a = Math.random() * Math.PI * 2, r = Math.sqrt(Math.random()) * c.r * 0.8;
+      puff(smokeFx, c.x + Math.sin(a) * r, heightAt(c.x, c.y) + 0.2 + Math.random() * 0.8, c.y + Math.cos(a) * r, { vy: 0.25, life: 1.6, s0: 0.45, s1: 1.3, c0: mix('foreground', 'background', 0.15), a: DARK ? 0.42 : 0.55, drag: 1, swirl: rnd(1) });
+    }
+    if (left <= 0) smokes.splice(i, 1);
+  }
+}
+function clearGround() { for (const q of pools) scene.remove(q.mesh); pools = []; smokes = []; }
+
+function react(e, a, b, power) {
+  const key = reactKey(MARK(a).fam, MARK(b).fam), R = REACTIONS[key];
+  const base = (5 + floorNo * 2) * power, boss = KINDS[e.kind].boss, ex = e.x, ey = e.y, pud = onPuddle(e);
+  const near = (r, self = true) => enemies.filter(o => o.hp > 0 && (self || o !== e) && Math.hypot(o.x - ex, o.y - ey) < r + KINDS[o.kind].r && rayClear(ex, ey, o.x, o.y));
+  const hit = (o, d, col = R.color) => attackEnemy(o, Math.max(1, Math.round(d)), col, true);
+  const stun = (o, t) => { o.stun = Math.max(o.stun, KINDS[o.kind].boss ? Math.min(0.5, t) : t); if (!KINDS[o.kind].boss) { o.windup = null; o.aim = null; } };
+  const blast = (r, mult, push, col) => {
+    for (const o of near(r)) { hit(o, base * (o === e ? mult : mult * 0.7), col); if (o.hp > 0 && !KINDS[o.kind].boss && push) knock(o, (o.x - ex) || 0.01, o.y - ey, push, true); }
+  };
+  popup(ex, ey, R.name.toUpperCase(), R.color, 2.7);
+  popups.at(-1).el.classList.add('big');
+  if (learnPage(key)) { announce(`NEW PAGE: ${R.name}`, R.color); msg(`Liber Ignis, new page: ${R.name} (${MARK(a).name} + ${MARK(b).name}). ${R.text}`); }
+  [392, 523, 659].forEach((f, k) => setTimeout(() => sound(f * (1 + FAM_ORDER.indexOf(MARK(b).fam) * 0.1), 0.18, 'triangle', f * 2, 0.06), k * 45));
+  hitStop = Math.max(hitStop, 0.09); shake = Math.max(shake, 0.28);
+  for (const k of [a, b]) if (k === 'water') splash(ex, ey, 10); else elemBurst(MARK(k).vis, ex, ey, 0.9);
+  if (boss) addPoise(e, 18);
+  const sicken = (o, n = 1) => { o.corrode = Math.min(3, (clock < (o.corrodeUntil ?? 0) ? o.corrode ?? 0 : 0) + n); o.corrodeUntil = clock + 8; };
+  const poison = (o, n) => { o.poisonN = Math.min(6, (o.poisonN ?? 0) + n); o.poison = 5; o.poisonTick ??= 1; };
+  switch (R.name) {
+    case 'Wildfire':
+      hit(e, base);
+      for (const o of near(2.6)) { applyFx(o, ['burn'], ex, ey); if (o !== e) { hit(o, base * 0.5, 'orange'); elemBurst('fire', o.x, o.y, 0.6); } }
+      lightFlash(ex, ey, 'orange', 60, 0.4);
+      break;
+    case 'Flashfire':
+      blast(2.5, 1.6, 1.3, 'yellow');
+      for (const o of near(2.5)) applyFx(o, ['burn'], ex, ey);
+      elemBurst('fire', ex, ey, 1.5); lightFlash(ex, ey, 'yellow', 80, 0.35); flashLevel = Math.max(flashLevel, 0.3); noise(0.35, 0.35, 700);
+      break;
+    case 'Caustic Blaze': {
+      const stacks = e.poison > 0 ? e.poisonN ?? 0 : 0;
+      hit(e, base * (0.8 + 0.4 * stacks), 'orange');
+      if (e.hp > 0) { e.poisonN = 0; e.poison = 0; applyFx(e, ['burn'], ex, ey); sicken(e, 2); }
+      if (stacks) popup(ex, ey, `${stacks} stacks ignite`, 'orange', 2.2);
+      break;
+    }
+    case 'Thermite':
+      hit(e, base * 2.4, 'yellow');
+      if (e.hp > 0) { applyFx(e, ['burn'], ex, ey); e.burn = Math.max(e.burn, 4); e.burnHot = 2; }
+      for (let k = 0; k < 24; k++) emit(ex + rnd(0.2), heightAt(ex, ey) + 0.8, ey + rnd(0.2), rnd(3), 1 + Math.random() * 3, rnd(3), k % 2 ? '#ffffff' : '#ffb347', 0.6, -6, 0.06, 0.5, 0.6);
+      lightFlash(ex, ey, '#ffffff', 70, 0.3);
+      break;
+    case 'Steam':
+      for (const o of near(2.3)) { hit(o, base * (o === e ? 1 : 0.7), 'foreground'); stun(o, 1.1); applyFx(o, ['burn'], ex, ey); o.wetUntil = clock + 5; }
+      for (let k = 0; k < 24; k++) { const an = k / 24 * Math.PI * 2; puff(smokeFx, ex, heightAt(ex, ey) + 0.4, ey, { vx: Math.cos(an) * 3, vz: Math.sin(an) * 3, vy: 1.2, life: 0.9, s0: 0.3, s1: 1.1, c0: mix('foreground', 'cyan', 0.2), a: 0.45, drag: 1.6 }); }
+      break;
+    case 'Hiss':
+      hit(e, base * 0.4, 'muted');
+      if (e.hp > 0 && !(e.wpUntil > clock) && !e.tiFire) { e.burn = 0; e.burnHot = 0; popup(ex, ey, 'doused', 'cyan', 2.1); }
+      if (pud && clock > (pud.steamT ?? 0)) steamPuddle(pud);
+      e.wetUntil = clock + 3;
+      break;
+    case 'Runaway': {
+      let n = 0;
+      for (const o of near(3.6)) {
+        if (o !== e && !(o.coatUntil > clock)) continue;
+        const d = n++ * 140;
+        setTimeout(() => { if (o.hp <= 0) return; elemBurst('fire', o.x, o.y, 0.9); lightFlash(o.x, o.y, 'yellow', 40, 0.2); for (const q of enemies) if (q.hp > 0 && Math.hypot(q.x - o.x, q.y - o.y) < 1.5) hit(q, base * 0.9, 'yellow'); noise(0.2, 0.3, 900); }, d);
+        o.coatUntil = 0;
+      }
+      break;
+    }
+    case 'Toxic Plume':
+      blast(2.4, 1.0, 0.6, 'green');
+      for (const o of near(2.4)) { poison(o, 2); sicken(o); }
+      addPool(ex, ey, 'toxic', 1.6, 5);
+      elemBurst('poison', ex, ey, 1.4);
+      break;
+    case 'Overload':
+      for (const o of near(2.2)) { hit(o, base * (o === e ? 1.2 : 0.8), 'yellow'); stun(o, 1.2); if (o !== e) lightningArc(ex, ey, o.x, o.y, 'yellow'); }
+      flashLevel = Math.max(flashLevel, 0.4); lightFlash(ex, ey, '#ffffff', 70, 0.25);
+      break;
+    case 'Shatterblast':
+      hit(e, base * 1.2, 'cyan');
+      for (const o of near(2.3, false)) { hit(o, base * 0.7, 'cyan'); o.slow = Math.max(o.slow ?? 0, 3); }
+      for (let k = 0; k < 16; k++) chunk('shard', ex + rnd(0.25), heightAt(ex, ey) + 0.6, ey + rnd(0.25), rnd(5), 1 + Math.random() * 2, rnd(5), 'cyan', 0.08, 1.1, true);
+      break;
+    case 'Detonation': {
+      const mg = b === 'magnesium', k = b === 'potassium';
+      blast(k ? 2.8 : 2.4, k ? 2.0 : 1.7, k ? 2.2 : 1.6, 'red');
+      if (mg) { for (const o of near(3.2)) stun(o, 1.6); flashLevel = Math.max(flashLevel, 0.6); lightFlash(ex, ey, '#ffffff', 120, 0.6); }
+      elemBurst('fire', ex, ey, 1.6); splash(ex, ey, 24); lightFlash(ex, ey, 'yellow', 90, 0.4);
+      if (pud && clock > (pud.steamT ?? 0)) steamPuddle(pud);
+      if (Math.hypot(P.x - ex, P.y - ey) < 1.5 && !(P.invuln > 0)) { hurtPlayer(2 + Math.floor(floorNo / 3), { trap: true }); msg('The water erupts, and you are too close.'); }
+      shake = Math.max(shake, 0.55); noise(0.5, 0.45, 500);
+      break;
+    }
+    case 'Blight':
+      hit(e, base * 0.6, 'green');
+      if (e.hp > 0) { e.poisonN = Math.min(6, Math.max(2, (e.poisonN ?? 0) * 2)); e.poison = 5; e.poisonTick ??= 1; sicken(e, 3); if (e.bleed > 0) e.bleed *= 2; if (e.burn > 0) e.burn *= 2; }
+      for (const o of near(2.4, false)) { poison(o, 2); sicken(o); elemBurst('poison', o.x, o.y, 0.6); }
+      break;
+    case 'Galvanize': {
+      let cur = e; const done = new Set([e]);
+      for (let j = 0; j < 4 && cur; j++) {
+        hit(cur, base * (j ? 0.8 : 1), 'magenta');
+        if (cur.hp > 0) { poison(cur, 1); sicken(cur); }
+        let next = null, nd = 3.6;
+        for (const o of enemies) { if (o.hp <= 0 || done.has(o)) continue; const d = Math.hypot(o.x - cur.x, o.y - cur.y); if (d < nd && rayClear(cur.x, cur.y, o.x, o.y)) { nd = d; next = o; } }
+        if (next) { lightningArc(cur.x, cur.y, next.x, next.y, j % 2 ? 'green' : 'magenta'); done.add(next); }
+        cur = next;
+      }
+      break;
+    }
+    case 'Rime Rot':
+      hit(e, base * 0.5, 'cyan');
+      if (e.hp > 0) { e.slow = Math.max(e.slow ?? 0, 5); sicken(e, 3); poison(e, 3); }
+      break;
+    case 'Acid Bath':
+      hit(e, base * 0.7, 'green');
+      if (e.hp > 0) { sicken(e, 3); poison(e, 3); }
+      if (pud && pud.state !== 'ice' && pud.state !== 'shock') setPuddle(pud, 'toxic');
+      break;
+    case 'Shrapnel Storm':
+      for (const o of near(2.4)) { hit(o, base * (o === e ? 1.1 : 0.8), 'orange'); if (o.hp > 0) { o.bleed = Math.max(o.bleed ?? 0, 4); o.bleedTick ??= 1; } }
+      for (let k = 0; k < 30; k++) emit(ex, heightAt(ex, ey) + 0.7, ey, rnd(6), Math.random() * 2, rnd(6), '#ffb347', 0.45, -4, 0.05, 0.3, 0.5);
+      break;
+    case 'Shatter':
+      hit(e, base * 3, 'cyan');
+      if (e.hp > 0) stun(e, 1.3);
+      for (let k = 0; k < 14; k++) chunk('shard', ex + rnd(0.25), heightAt(ex, ey) + 0.6, ey + rnd(0.25), rnd(3.5), 2 + Math.random() * 3, rnd(3.5), k % 2 ? 'cyan' : mix('cyan', 'foreground', 0.6), 0.08, 1.1, true);
+      break;
+    case 'Quench':
+      for (const o of near(1.9)) { hit(o, base * (o === e ? 1.1 : 0.7), 'cyan'); stun(o, 0.7); if (o.hp > 0) { o.bleed = Math.max(o.bleed ?? 0, 3); o.bleedTick ??= 1; } }
+      if (pud && clock > (pud.steamT ?? 0)) steamPuddle(pud);
+      break;
+    case 'Deep Freeze':
+      hit(e, base * 1.4);
+      if (e.hp > 0) { applyFx(e, ['freeze'], ex, ey); stun(e, 2.6); e.frozen = 2.6; }
+      for (let k = 0; k < 6; k++) spike(ex + rnd(0.5), ey + rnd(0.5), 0.8 + Math.random() * 0.5, 'cyan', 0.9, 0.26, k * 0.02);
+      break;
+    case 'Flash Freeze': {
+      hit(e, base * 0.8, 'cyan');
+      const trapped = pud ? enemies.filter(o => o.hp > 0 && onPuddle(o) === pud) : [e];
+      if (pud) setPuddle(pud, 'ice');
+      for (const o of trapped) if (o.hp > 0) { applyFx(o, ['freeze'], ex, ey); stun(o, 2.2); }
+      if (trapped.length > 1) popup(ex, ey, `${trapped.length} frozen in`, 'cyan', 2.2);
+      break;
+    }
+  }
+}
+
+// One salt's effect on a foe. ctx 'blade' for a heated blow, 'burst' for the torch burst.
+function applySalt(e, k, d, white, ctx = 'blade') {
+  if (e.hp <= 0) return;
+  const boss = KINDS[e.kind].boss, blade = ctx === 'blade';
+  switch (SALT[k].fx) {
+    case 'burn': if (!blade || white || random() < 0.5) applyFx(e, ['burn'], P.x, P.y); break;
+    case 'beacon':
+      if (!(e.beacon > clock)) { popup(e.x, e.y, 'lit up', 'red', 2.2); lightFlash(e.x, e.y, SALT.strontium.flame, 35, 1.2); }
+      e.beacon = clock + 8;
+      if (white) applyFx(e, ['burn'], P.x, P.y);
+      break;
+    case 'wp':
+      applyFx(e, ['burn'], P.x, P.y);
+      if (e.hp > 0) e.wpUntil = clock + 10;
+      if (clock > (P.smokeT ?? 0)) { P.smokeT = clock + (blade ? 1.5 : 3); addSmoke(e.x, e.y, white ? 2.0 : 1.6); }
+      break;
+    case 'coat': {
+      e.coatUntil = clock + 6;
+      if (!blade) break;
+      const splash = Math.max(1, Math.round(d * 0.35));
+      for (const o of enemies) if (o !== e && o.hp > 0 && Math.hypot(o.x - e.x, o.y - e.y) < 1.4 + KINDS[o.kind].r) { attackEnemy(o, splash, 'yellow'); o.coatUntil = clock + 6; }
+      for (let j = 0; j < 8; j++) emit(e.x, heightAt(e.x, e.y) + 0.6, e.y, rnd(2.5), 1 + Math.random() * 2, rnd(2.5), SALT.sodium.flame, 0.4, -5, 0.05, 0.4, 0.6);
+      noise(0.08, 0.12, 3200);
+      break;
+    }
+    case 'kick': {
+      e.coatUntil = clock + 6;
+      for (let j = 0; j < 12; j++) emit(e.x, heightAt(e.x, e.y) + 0.6, e.y, rnd(3.5), 1 + Math.random() * 2.5, rnd(3.5), j % 2 ? '#ffffff' : SALT.potassium.flame, 0.35, -5, 0.05, 0.4, 0.6);
+      if (!boss && blade) { const dx = e.x - P.x, dy = e.y - P.y; if (dx || dy) knock(e, dx, dy, white ? 1.2 : 0.8, true); }
+      break;
+    }
+    case 'thermal':
+      applyFx(e, ['burn'], P.x, P.y);
+      if (e.hp > 0) { e.burn = Math.max(e.burn, white ? 6 : 4.5); e.burnHot = 2; e.lastFireT = clock + e.burn; }
+      break;
+    case 'dazzle':
+      e.stun = Math.max(e.stun, boss ? 0.35 : white ? 1.5 : 0.8); if (!boss) { e.windup = null; e.aim = null; }
+      lightFlash(e.x, e.y, '#ffffff', white ? 60 : 35, 0.2);
+      flashLevel = Math.max(flashLevel, white ? 0.25 : 0.12);
+      popup(e.x, e.y, 'dazzled', 'foreground', 2.2);
+      break;
+    case 'sulfur':
+      applyFx(e, ['poison'], P.x, P.y);
+      if (white && blade) applyFx(e, ['poison'], P.x, P.y);
+      if ((white || random() < (blade ? 0.45 : 0.15)) && clock > (P.poolT ?? 0)) { P.poolT = clock + 0.8; addPool(e.x, e.y, 'sulfur', white ? 1.3 : 1.0); }
+      break;
+    case 'corrode':
+      e.corrode = Math.min(3, (clock < (e.corrodeUntil ?? 0) ? e.corrode ?? 0 : 0) + (white ? 2 : 1));
+      e.corrodeUntil = clock + 7;
+      if (blade) popup(e.x, e.y, `sickened ×${e.corrode}`, 'green', 2.2);
+      break;
+    case 'toxfire':
+      applyFx(e, ['burn', 'poison'], P.x, P.y);
+      break;
+    case 'sparks':
+      if (!(e.bleed > 0)) popup(e.x, e.y, 'bleeding', 'red', 2.1);
+      e.bleed = Math.max(e.bleed ?? 0, white ? 4.5 : 3.5); e.bleedTick ??= 1.0;
+      for (let j = 0; j < 14; j++) emit(e.x, heightAt(e.x, e.y) + 0.7, e.y, rnd(3), 0.5 + Math.random() * 2, rnd(3), SALT.iron.flame, 0.5, -6, 0.045, 0.3, 0.5);
+      // The sparks fly: powder kegs fizz, braziers catch.
+      hazardHit(e.x, e.y, 1.6, ['fire']);
+      if (blade && Math.hypot(e.x - P.x, e.y - P.y) < 1.4 && random() < 0.25 && !boss) { e.stun = Math.max(e.stun, 0.5); e.windup = null; popup(e.x, e.y, 'sparks in the eyes', 'orange', 2.3); }
+      break;
+    case 'pierce':
+      if (boss) addPoise(e, white ? 12 : 8);
+      if (e.burn > 0) e.tiFire = true;
+      break;
+    case 'chill':
+      e.chillN = clock < (e.chillT ?? 0) ? (e.chillN ?? 0) + 1 : 1; e.chillT = clock + 4;
+      applyFx(e, ['slow'], P.x, P.y);
+      if (e.chillN >= 3) { e.chillN = 0; applyFx(e, ['freeze'], P.x, P.y); popup(e.x, e.y, 'FROZEN', 'cyan', 2.3); }
+      break;
+    case 'brittle':
+      if (!(e.brittle > clock)) popup(e.x, e.y, 'brittle', 'green', 2.2);
+      e.brittle = clock + 6; e.slow = Math.max(e.slow ?? 0, 1.2);
+      break;
+    case 'weight': {
+      e.slow = Math.max(e.slow ?? 0, 2.5);
+      if (boss) break;
+      const dx = e.x - P.x, dy = e.y - P.y;
+      if ((dx || dy) && knock(e, dx, dy, white ? 1.1 : 0.7, true)) { e.stun = Math.max(e.stun, 1.3); e.windup = null; e.aim = null; popup(e.x, e.y, 'pinned', 'muted', 2.2); }
+      break;
+    }
+  }
+}
+
+// A hot blade lands: both salts take effect, and the first salt marks or reacts.
+function bladeHit(e, d, tier, hv) {
+  if (e.hp <= 0 || tier < 2) return;
+  const white = tier === 3;
+  for (const k of bladeSalts()) applySalt(e, k, d, white);
+  tryReact(e, P.blade[0], heatMult(hv));
+}
+
+// ---------- the torch burst (key 3): spends heat, shaped by the torch's mix ----------
+function torchBurst() {
+  if (P.cd[2] > 0.05) { msg(`Burst ready in ${P.cd[2].toFixed(1)}s.`); sfx('error', 0.4) || sound(150, 0.08, 'square', 120, 0.04); return; }
+  if (P.spellDash) return;
+  const [A, B] = P.mix, k = B ?? A;
+  if (A === 'pitch' && !B) { doFlare(); return; }
+  if (P.heat < HEAT.burst) { msg(`A burst needs ${HEAT.burst} heat. Hold R to heat your blade.`); sfx('error', 0.4) || sound(150, 0.08, 'square', 120, 0.04); return; }
+  const F = FORMS[SALT[k].form], power = (1 + 0.12 * (floorNo - 1)) * (0.7 + P.heat / 100 * 0.6);
+  P.heat -= HEAT.burst;
+  setCooldown(2);
+  if (enemies.some(e => e.kind === 'lich' && e.hp > 0) && arena?.locked) P.flareWard = 4.5;
+  flareBoost = Math.max(flareBoost, 90);
+  const S = { name: burstName(A, B), ...F };
+  const cast = { S, fx: F.stun ? ['stun'] : [], dmg: F.dmg * power, color: SALT[k].color, color2: SALT[A].color,
+    els: [SALT[k].vis, SALT[A].vis], drained: 0, salts: [...new Set([A, B].filter(Boolean))], markEl: k, power };
+  castShape(S, cast);
+}
+
+// Every frame: the blade glows its salts' colours by heat, the torch flame takes the mix's colours,
+// and while you heat, the light shrinks (or blazes, for magnesium) and fire pours from torch to blade.
+const _heatC = new THREE.Color(), _tipV = new THREE.Vector3();
+let flameBase = null;
+function heatVisuals(dt, flameAt) {
+  if (!P?.blade) return;
+  const h = (P.heat ?? 0) / 100, F = SALT[P.blade[0]], F2 = SALT[P.blade[1] ?? P.blade[0]];
+  const T = SALT[P.mix[0]], T2 = SALT[P.mix[1] ?? P.mix[0]];
+  heatDim = THREE.MathUtils.damp(heatDim, heatingNow ? 1 : 0, 6, dt);
+  const mats = playerHand?.userData.heatMats ?? [];
+  _heatC.set(F.flame).lerp(new THREE.Color(F2.flame), 0.5 + Math.sin(clock * 3) * 0.5).lerp(new THREE.Color('#ffffff'), Math.max(0, h - 0.85) * 3);
+  for (const m of mats) { m.emissive.copy(_heatC); m.emissiveIntensity = h * h * (DARK ? 2.4 : 1.6); }
+  if (M.heroFlameOuter) {
+    flameBase ??= { mid: M.heroFlameOuter.uniforms.uMid.value.clone(), tip: M.heroFlameOuter.uniforms.uTip.value.clone(), cmid: M.heroFlameCore.uniforms.uMid.value.clone() };
+    const pure = P.mix[0] === 'pitch' && !P.mix[1];
+    M.heroFlameOuter.uniforms.uMid.value.copy(flameBase.mid).lerp(_heatC.set(T.flame), pure ? 0 : 0.8);
+    M.heroFlameOuter.uniforms.uTip.value.copy(flameBase.tip).lerp(_heatC.set(T2.flame), pure ? 0 : 0.8);
+    M.heroFlameCore.uniforms.uMid.value.copy(flameBase.cmid).lerp(_heatC.set(T2.flame), pure ? 0 : 0.5);
+  }
+  torchLight.color.set(mix('orange', 'yellow', 0.4)).lerp(_heatC.set(T.flame).lerp(new THREE.Color(T2.flame), 0.5), P.mix[0] === 'pitch' && !P.mix[1] ? 0 : 0.5);
+  const mg = P.blade.includes('magnesium');
+  torchLight.intensity *= mg ? 1 + 0.8 * heatDim : 1 - 0.6 * heatDim;
+  torchLight.distance = Math.max(4, torchLight.distance + (mg ? 3 : -5) * heatDim);
+  const tip = playerHand?.userData.heatTip;
+  if (!tip || state !== 'playing') return;
+  tip.obj.updateMatrixWorld(true);
+  _tipV.copy(tip.tip).multiplyScalar(0.8).applyMatrix4(tip.obj.matrixWorld);
+  if (heatingNow && Math.random() < dt * 40) {
+    emit(flameAt.x, flameAt.y + 0.1, flameAt.z, (_tipV.x - flameAt.x) * 3, (_tipV.y - flameAt.y) * 3 + 0.4, (_tipV.z - flameAt.z) * 3, Math.random() < 0.5 ? T.flame : T2.flame, 0.35, 0, 0.07, 2.0, 1.2);
+  }
+  if (h > 0.6 && Math.random() < dt * (h - 0.5) * 30) {
+    emit(_tipV.x + rnd(0.05), _tipV.y, _tipV.z + rnd(0.05), rnd(0.3), 0.6 + Math.random(), rnd(0.3), Math.random() < 0.5 ? F.flame : F2.flame, 0.5, -0.5, 0.05, 2.5, 1.5);
+  }
+}
+
 function startAttack(aimAngle) {
   // Pressed too early? Remember it briefly so mashing flows into a clean chain.
-  if (P.attackCd > 0 || P.dodgeT > 0 || P.lungeT > 0 || P.swingT > 0) { P.queued = { aim: aimAngle, t: 0.28 }; return; }
+  if (P.attackCd > 0 || P.dodgeT > 0 || P.lungeT > 0 || P.swingT > 0) { P.queued = { aim: aimAngle, t: 0.12 }; return; }
   P.queued = null;
   const st = weaponStyle();
   P.chain = clock < (P.chainUntil ?? 0) ? ((P.chain ?? 0) + 1) % 3 : 0;
   const fin = P.chain === 2 && !st.ranged;
   P.finisher = fin;
   P.face = aimAngle;
-  P.swingT = st.dur * (fin ? 1.25 : 1);
+  P.swingT = st.dur * (fin ? 1.25 : 1) * PACE.dur;
   P.swingElapsed = 0;
   P.swingHit = false;
   P.swingAngle = aimAngle;
-  P.attackCd = st.cd * (fin ? 1.45 : 0.9);
+  P.attackCd = st.cd * (fin ? 1.45 : 0.9) * PACE.cd;
   P.chainUntil = clock + P.attackCd + 0.5;
   timePulse = Math.max(timePulse, P.swingT + 0.08);
   bump(playerMesh, Math.sin(aimAngle), Math.cos(aimAngle));
@@ -5547,8 +6572,75 @@ function drinkPotion() {
   save();
 }
 
+// ---------- the Lamplighter's charge: relight every sconce on the floor ----------
+let floorLit = false, vigil = null;
+function sconceHere() {
+  if (!sconces) return null;
+  for (const o of sconces) if (!o.lit && Math.hypot(o.x + o.dx * 0.5 - P.x, o.y + o.dy * 0.5 - P.y) < 1.3) return o;
+  return null;
+}
+function relightSconce(o) {
+  o.lit = true;
+  if (o.mesh?.userData.flame) o.mesh.userData.flame.visible = true;
+  const wx = o.x + o.dx * 0.6, wy = o.y + o.dy * 0.6;
+  elemBurst('fire', wx, wy, 0.6, 1.4);
+  lightFlash(wx, wy, 'orange', 45, 0.5, 1.6);
+  sound(220, 0.4, 'sawtooth', 440, 0.05); noise(0.3, 0.12, 1400);
+  anim(playerMesh, 'Interact', 2);
+  refreshLights();
+  const n = sconces.filter(s => s.lit).length;
+  popup(wx, wy, `${n}/${sconces.length}`, 'orange', 2.2);
+  if (n < sconces.length) msg(`Sconce relit (${n}/${sconces.length}).`);
+  else startVigil();
+  updateHud(); save();
+}
+
+// The last flame catches, and the dark answers: a final wave, then the floor is yours.
+function startVigil() {
+  announce('THE DARK ANSWERS', 'red');
+  msg('Every sconce burns. The dark gathers itself for one last push. Hold the light!');
+  const kinds = [...new Set(enemies.filter(e => !KINDS[e.kind].boss && !e.minion && !e.elite).map(e => e.kind))];
+  const pool = kinds.length ? kinds : ['skel', 'rat'];
+  const want = Math.min(7, 2 + Math.floor(floorNo / 2)), spots = [];
+  for (let tries = 0; tries < 400 && spots.length < want; tries++) {
+    const a = random() * Math.PI * 2, d = (diorama() && curRegion > 0 ? 2.2 : 4) + random() * 4, x = Math.round(P.x + Math.sin(a) * d), y = Math.round(P.y + Math.cos(a) * d);
+    if (!inb(x, y) || !isFloor(x, y) || spots.some(q => Math.hypot(q[0] - x, q[1] - y) < 1.2) || Math.hypot(stairs.x - x, stairs.y - y) < 1) continue;
+    if (diorama() && curRegion > 0 && regionMap[idx(x, y)] !== curRegion) continue;
+    spots.push([x, y]);
+  }
+  if (!spots.length) { endVigil(); return; }
+  vigil = { n: spots.length };
+  for (const [x, y] of spots) {
+    spawnEnemy(pool[int(pool.length)], x, y);
+    const e = enemies.at(-1);
+    e.vigil = true; e.awake = true;
+    attachEnemy(e);
+    elemBurst('shadow', x, y, 0.9);
+  }
+  sound(90, 0.8, 'sawtooth', 45, 0.08); noise(0.6, 0.2, 300);
+  shake = Math.max(shake, 0.35);
+}
+function endVigil() {
+  if (floorLit || dead) return;
+  vigil = null; floorLit = true;
+  announce('THE FLOOR IS LIT', 'yellow');
+  const heal = Math.min(Math.ceil(P.maxHp * 0.2), P.maxHp - P.hp);
+  P.hp += heal;
+  const k = SALTS[int(SALTS.length)], n = 2 + Math.floor(floorNo / 3);
+  grantSalt(k, n, `The stairs unseal${heal ? ` and the warmth restores ${heal} health` : ''}. The light leaves you`);
+  burst(stairs.x, 0.6, stairs.y, 'yellow', 50, 3, -2);
+  lightFlash(stairs.x, stairs.y, 'yellow', 70, 0.8);
+  [392, 523, 659, 784, 1046].forEach((f, j) => setTimeout(() => sound(f, 0.3, 'triangle', f, 0.05), j * 80));
+  updateHud(); save();
+}
+
 function descend() {
   if (arena && !arena.done) { msg('A seal holds the stairs. The guardian of this floor still stands.'); sfx('error', 0.4); return; }
+  if (!floorLit) {
+    const n = sconces.filter(o => !o.lit).length;
+    msg(vigil ? 'The Vigil is not over. Hold the light.' : `The stairs stay sealed in the dark. ${n} ${n === 1 ? 'sconce is' : 'sconces are'} still unlit.`);
+    sfx('error', 0.4); return;
+  }
   floorNo++;
   const heal = Math.min(Math.ceil(P.maxHp * 0.25), P.maxHp - P.hp);
   P.hp += heal;
@@ -5561,7 +6653,7 @@ function descend() {
   generate();
   layoutLevel();
   computeVisible(); refreshFog(); refreshMarkers(); refreshLights();
-  msg(`You descend to floor ${floorNo}.${heal ? ` Rest restores ${heal} health.` : ''}`);
+  msg(`You descend to floor ${floorNo}.${heal ? ` Rest restores ${heal} health.` : ''} ${sconces.length} sconces wait in the dark.`);
   if (themeOf(floorNo) !== themeOf(floorNo - 1)) {
     const card = $('bosscard');
     card.querySelector('h1').textContent = theme().name.toUpperCase();
@@ -5726,6 +6818,11 @@ function updateEnemies(wdt) {
   for (const e of enemies) {
     if (dead) return;
     if (e.hp <= 0) continue;
+    // Diorama: foes in other rooms hold still until you walk in (in a corridor, only those you can see act).
+    if (diorama() && curRegion >= 0 && !KINDS[e.kind].boss) {
+      const rg = regionAt(e.x, e.y);
+      if (curRegion > 0 ? rg !== curRegion && !shown[idx(Math.round(e.x), Math.round(e.y))] : rg !== 0 && !visAt(e.x, e.y)) continue;
+    }
     const K = KINDS[e.kind];
     if (e.bleed > 0) {
       e.bleed = Math.max(0, e.bleed - wdt);
@@ -5738,7 +6835,9 @@ function updateEnemies(wdt) {
     }
     if (e.burn > 0) {
       e.burn -= wdt; e.burnTick = (e.burnTick ?? 0.5) - wdt;
-      if (e.burnTick <= 0) { e.burnTick = 0.5; dotHit(e, 1 + Math.floor(floorNo / 5), 'red'); if (e.hp <= 0) continue; }
+      if (e.burnTick <= 0) { e.burnTick = 0.5; dotHit(e, (1 + Math.floor(floorNo / 5)) * (e.burnHot ?? 1), 'red'); if (e.hp <= 0) continue; }
+      if (e.burn <= 0 && e.wpUntil > clock) { e.burn = 2.5; popup(e.x, e.y, 'reignites', 'yellow', 2); }
+      if (e.burn <= 0) { e.burnHot = 0; e.tiFire = false; }
     }
     if (e.poison > 0) {
       e.poison -= wdt; e.poisonTick = (e.poisonTick ?? 1) - wdt;
@@ -5848,10 +6947,14 @@ function updateEnemies(wdt) {
     }
 
     if (e.flinch > 0) { e.flinch -= wdt; continue; }
+    if (smokes.length && inSmoke(e.x, e.y) && !e.windup && !e.aim) {
+      if (clock > (e.coughT ?? 0)) { e.coughT = clock + 2.5; popup(e.x, e.y, 'blinded', 'muted', 2); }
+      e.face += wdt * 2; continue;
+    }
     if (e.elite === 'caller') { updateCaller(e, K, dist, wdt); continue; }
 
     if (e.kind === 'archer' || e.kind === 'imp') {
-      if (e.cd <= 0 && dist <= K.range && dist >= (e.kind === 'imp' ? 1.2 : 1.4) && rayClear(e.x, e.y, P.x, P.y)) {
+      if (e.cd <= 0 && dist <= K.range && dist >= (e.kind === 'imp' ? 1.2 : 1.4) && rayClear(e.x, e.y, P.x, P.y) && !smokeBlocks(e.x, e.y, P.x, P.y)) {
         const angle = Math.atan2(dx, dy);
         e.aim = { angle, t: 0, dur: K.windup, len: rayWallDist(e.x, e.y, Math.sin(angle), Math.cos(angle), 8) };
         sound(e.kind === 'imp' ? 420 : 600, 0.12, 'triangle', e.kind === 'imp' ? 760 : 900, 0.05);
@@ -6521,7 +7624,7 @@ function updateShocks(wdt) {
 }
 
 // ---------- hazards: kegs, puddles, braziers and spore pods that answer to the elements ----------
-let hazards = [], puddleAt = new Map(), litReward = false, hzSeen = new Set();
+let hazards = [], puddleAt = new Map(), litReward = false, hzSeen = new Set(), kitchenTaps = [], roomsSeen = new Set(), prefabHaz = [], placedRooms = [];
 const HAZ_R = { keg: 0.3, brazier: 0.28, pod: 0.27 };
 // Each depth leaves its own trouble lying about.
 const THEME_HAZ = {
@@ -7020,30 +8123,31 @@ function multiKill() {
 function save() {
   if (FIXED_SEED || FORCE_FLOOR || dead) return;
   saved.set('state', {
-    v: 2, floorNo, runTime, gold, goldSpent, kills, choice, log: logLines,
-    map: Array.from(map).join(''), explored: Array.from(explored).join(''), zone: Array.from(zone, n => n.toString(36)).join(''), fam: Array.from(fam).join(''),
+    v: 3, floorNo, runTime, floorLit, gold, goldSpent, kills, choice, log: logLines,
+    map: Array.from(map).join(''), explored: Array.from(explored).join(''), zone: Array.from(zone, n => n.toString(36)).join(''), fam: Array.from(fam).join(''), region: Array.from(regionMap, n => n.toString(36)).join(''),
     hmap: Array.from(hmap, v => v + 1).join(''), stairs2: Array.from(stairDir).join(''),
     traps: traps.map(({ x, y, ph }) => ({ x, y, ph })),
     hazards: hazards.filter(h => !h.gone).map(({ kind, x, y, tiles, lit }) => ({ kind, x, y, tiles, lit })), litReward,
-    sconces: sconces.map(({ x, y, dx, dy }) => ({ x, y, dx, dy })), stairs,
+    sconces: sconces.map(({ x, y, dx, dy, lit }) => ({ x, y, dx, dy, lit })), stairs,
     arena: arena && { x: arena.x, y: arena.y, w: arena.w, h: arena.h, gates: arena.gates, done: arena.done },
-    decor: decor.map(({ kind, x, y, dx, dy, rot, soft }) => ({ kind, x, y, dx, dy, rot, soft })),
-    items: items.filter(i => !(i.kind === 'gear' && i.taken)).map(({ kind, x, y, taken, gear, vault, uses }) => ({ kind, x, y, taken, gear, vault, uses })),
+    decor: decor.map(({ kind, x, y, dx, dy, rot, soft, wall, jx, jy, s, top }) => ({ kind, x, y, dx, dy, rot, soft, wall, jx, jy, s, top })),
+    items: items.filter(i => !(i.kind === 'gear' && i.taken)).map(({ kind, x, y, taken, gear, vault, uses, el, n }) => ({ kind, x, y, taken, gear, vault, uses, el, n })),
     enemies: enemies.filter(e => e.hp > 0).map(({ kind, x, y, hp, maxHp, dmg, stun, awake, bleed, minion, phase2, elite, ename, guard }) => ({ kind, x, y, hp, maxHp, dmg, stun, awake, bleed, minion, phase2, elite, ename, guard })),
-    P: { x: P.x, y: P.y, hp: P.hp, maxHp: P.maxHp, baseHp: P.baseHp, potions: P.potions, cd: P.cd, relics: P.relics, phoenixUsed: P.phoenixUsed, face: P.face, curse: P.curse, gear: P.gear, gems: P.gems, spellCd: P.spellCd },
+    P: { x: P.x, y: P.y, hp: P.hp, maxHp: P.maxHp, baseHp: P.baseHp, potions: P.potions, cd: P.cd, relics: P.relics, phoenixUsed: P.phoenixUsed, face: P.face, curse: P.curse, gear: P.gear, heat: P.heat, mix: P.mix, blade: P.blade, salts: P.salts },
   });
 }
 
 function restore(s) {
   try {
-    if ((s.v !== 1 && s.v !== 2) || s.map.length !== W * H) return false;
+    if (s.v !== 3 || s.map.length !== W * H) return false;
     floorNo = s.floorNo; runTime = s.runTime ?? s.turn ?? 0; gold = s.gold; goldSpent = s.goldSpent ?? 0; kills = s.kills; choice = s.choice;
     logLines = s.log ?? [];
     map = Uint8Array.from(s.map, ch => +ch);
     explored = Uint8Array.from(s.explored, ch => +ch);
-    sconces = s.sconces; stairs = s.stairs; items = s.items; decor = s.decor ?? [];
+    sconces = s.sconces; stairs = s.stairs; vigil = null; roomsSeen = new Set(); floorLit = !!s.floorLit || s.sconces.every(o => o.lit); items = s.items; decor = s.decor ?? [];
     arena = s.arena ? { ...s.arena, gateSet: new Set(s.arena.gates), locked: false } : null;
     zone = s.zone?.length === W * H ? Uint8Array.from(s.zone, ch => parseInt(ch, 36)) : new Uint8Array(W * H);
+    regionMap = s.region?.length === W * H ? Uint8Array.from(s.region, ch => parseInt(ch, 36)) : new Uint8Array(W * H);
     fam = s.fam?.length === W * H ? Uint8Array.from(s.fam, ch => +ch) : new Uint8Array(W * H);
     traps = s.traps ?? [];
     hazards = (s.hazards ?? []).map(h => ({ ...h }));
@@ -7059,10 +8163,7 @@ function restore(s) {
       dodgeT: 0, dodgeCd: 0, dodgeDx: 0, dodgeDy: 0, lungeT: 0, lungeDx: 0, lungeDy: 0, lungeHit: null, invuln: 0, stepT: 0, curseTick: 1.5,
     }, s.P);
     P.gear ??= starterGear();
-    P.gear.Ring ??= makeJewel('Ring', 0, 1, { mat: 0, base: 'Band', sockets: 2 });
-    for (const k of JEWELRY) if (P.gear[k]) P.gear[k].gems ??= [];
-    P.gems ??= [];
-    P.spellCd ??= [0, 0];
+    P.heat ??= 40; P.mix ??= ['pitch', null]; P.blade ??= ['pitch', null]; P.salts ??= {};
     P.baseHp ??= P.maxHp;
     P.curse ??= 0;
     items = items.filter(i => i.kind !== 'gear' || i.gear?.s);
@@ -7073,7 +8174,8 @@ function restore(s) {
 function newRun() {
   floorNo = FORCE_FLOOR || 1; runTime = 0; gold = 0; goldSpent = 0; kills = 0; choice = null; logLines = [];
   P = {
-    x: 0, y: 0, hp: 24, maxHp: 24, baseHp: 24, potions: 1, cd: [0, 0, 0], spellCd: [0, 0], gems: [], relics: [], phoenixUsed: false, face: 0, curse: 0,
+    x: 0, y: 0, hp: 24, maxHp: 24, baseHp: 24, potions: 1, cd: [0, 0, 0], relics: [], phoenixUsed: false, face: 0, curse: 0,
+    heat: 40, mix: ['pitch', null], blade: ['pitch', null], salts: { copper: 2, nitre: 2, sodium: 2 },
     gear: starterGear(), attackCd: 0, swingT: 0, swingElapsed: 0, swingHit: false, swingAngle: 0,
     dodgeT: 0, dodgeCd: 0, dodgeDx: 0, dodgeDy: 0, lungeT: 0, lungeDx: 0, lungeDy: 0, lungeHit: null, invuln: 0, stepT: 0, curseTick: 1.5,
   };
@@ -7081,12 +8183,16 @@ function newRun() {
   hzSeen = new Set();
   flushCoins();
   generate();
-  logLines.push('Time moves when you move. WASD to move, Space/Click to attack, Shift to roll.');
+  logLines.push('Ser Jon, relight every sconce to unseal the stairs. Hold R to heat your blade; T/Y set the salts in your torch; 3 bursts. I opens the Liber Ignis.');
 }
 
 function reset() {
   clearSpells();
-  dead = false; shake = 0; flashLevel = 0; worldScale = 0.08; timePulse = 0; hitStop = 0; bulletTime = 0; combo.n = 0; combo.t = 0; shocks.length = 0; shroudWas = 0;
+  VIEW = saved.get('view', 'diorama') === 'follow' ? 'follow' : 'diorama';
+  camera.fov = diorama() ? 24 : 50; camera.updateProjectionMatrix();
+  scene.fog = diorama() ? null : sceneFog;
+  curRegion = -1; snapView = true;
+  dead = false; shake = 0; flashLevel = 0; worldScale = 1; timePulse = 0; hitStop = 0; bulletTime = 0; combo.n = 0; combo.t = 0; shocks.length = 0; shroudWas = 0;
   clearBossHazards();
   playerTileX = -99; playerTileY = -99; saveTimer = 0; hudTimer = 0;
   slashFx.t = 0; if (slashMesh) slashMesh.visible = false;
@@ -7138,26 +8244,38 @@ function update(dt) {
   let mx = (isHeld('right') ? 1 : 0) - (isHeld('left') ? 1 : 0);
   let my = (isHeld('down') ? 1 : 0) - (isHeld('up') ? 1 : 0);
   if (mx && my) { mx *= Math.SQRT1_2; my *= Math.SQRT1_2; }
+  if (diorama() && (mx || my)) {
+    // The diorama camera looks north-east, so screen up is world north-east: turn the keys to match.
+    [mx, my] = [(mx - my) * Math.SQRT1_2, (mx + my) * Math.SQRT1_2];
+  }
+  if (wasPressed('view')) setView(diorama() ? 'follow' : 'diorama');
 
   clock += dt;
+  // The torch: hold to heat the blade. You plant your feet and can't swing while you do.
+  if (wasPressed('mixA')) cycleMix(0);
+  if (wasPressed('mixB')) cycleMix(1);
+  const heating = isHeld('heat') && P.swingT <= 0 && P.dodgeT <= 0 && P.lungeT <= 0 && !P.spellDash;
+  updateHeat(dt, heating);
+  if (heating) { mx = 0; my = 0; P.queued = null; }
   // Discrete player actions
   if (wasPressed('dodge') || wasClicked(2)) startDodge(mx, my);
   if (wasPressed('skill1')) doLunge(mx, my);
   if (wasPressed('skill2')) doWhirl();
-  if (wasPressed('skill3')) doFlare();
-  if (wasPressed('spell1')) castSpell(0);
-  if (wasPressed('spell2')) castSpell(1);
+  if (wasPressed('skill3')) torchBurst();
   if (wasPressed('potion')) drinkPotion();
   if (wasPressed('equip')) { if (equipHere()) { timePulse = Math.max(timePulse, 0.16); updateHud(); save(); } }
   if (wasPressed('scrap')) { scrapHere(); updateHud(); save(); }
   if (wasPressed('descend')) {
-    if (Math.hypot(P.x - stairs.x, P.y - stairs.y) < 0.85) { descend(); return; }
+    const sc = sconceHere();
+    if (sc) relightSconce(sc);
+    else if (Math.hypot(P.x - stairs.x, P.y - stairs.y) < 0.85) { descend(); return; }
     const sh = shrineHere();
     if (sh) { openShrine(sh); return; }
   }
 
   const clicked = wasClicked(0);
-  if (wasPressed('action') || clicked) {
+  if (heating) { /* hands busy at the flame */ }
+  else if (wasPressed('action') || clicked) {
     let aim = P.face;
     if (clicked) {
       const p = pickPlane(0);
@@ -7180,7 +8298,7 @@ function update(dt) {
   } else if (P.queued) {
     P.queued.t -= dt;
     if (P.queued.t <= 0) P.queued = null;
-    else if (P.attackCd <= 0 && P.swingT <= 0 && P.dodgeT <= 0 && P.lungeT <= 0) startAttack(P.queued.aim);
+    else if (!heating && P.attackCd <= 0 && P.swingT <= 0 && P.dodgeT <= 0 && P.lungeT <= 0) startAttack(P.queued.aim);
   }
 
   // Hitstop: the whole world holds its breath for a few frames when a blow lands.
@@ -7189,29 +8307,26 @@ function update(dt) {
   bulletTime = Math.max(0, bulletTime - dt);
   if (P.pendingRelic > 0 && (P.pendingRelic -= dt) <= 0) {
     const r = rollRelics();
-    choice = r.length ? r : rollGems(0.5);
-    showChoice(); msg(r.length ? 'The guardian\'s hoard: choose a relic.' : 'The guardian\'s hoard: choose a gem.'); save(); return;
+    choice = r.length ? r : rollSalts(0.5);
+    showChoice(); msg(r.length ? 'The guardian\'s hoard: choose a relic.' : 'The guardian\'s hoard: choose your salts.'); save(); return;
   }
   P.riposte = Math.max(0, (P.riposte ?? 0) - dt);
   if (combo.t > 0) { combo.t -= Math.max(wdtPrev, dt * 0.3); if (combo.t <= 0) breakCombo(); }
 
-  // Superhot time flow: full speed while moving or acting, 8% slow-mo when still.
+  // Time runs at full speed. Only a perfect dodge still bends it, briefly.
   const moving = mx !== 0 || my !== 0;
-  const channeling = !!P.spellDash || spells.some(s => s.type === 'cone' || s.type === 'chain');
-  const acting = moving || P.swingT > 0 || P.dodgeT > 0 || P.lungeT > 0 || timePulse > 0 || channeling;
-  const target = bulletTime > 0 ? 0.06 : acting ? 1.0 : 0.08;
-  worldScale = THREE.MathUtils.damp(worldScale, target, bulletTime > 0 ? 30 : acting ? 24 : 14, dt);
+  const target = bulletTime > 0 ? 0.06 : 1.0;
+  worldScale = THREE.MathUtils.damp(worldScale, target, bulletTime > 0 ? 30 : 12, dt);
   const wdt = dt * worldScale;
   wdtPrev = wdt;
   timePulse = Math.max(0, timePulse - dt);
-  if (acting) runTime += wdt; // seconds of in-world time this run
+  runTime += wdt; // seconds of in-world time this run
 
   // Player timers & movement
   P.invuln = Math.max(0, (P.invuln ?? 0) - dt);
   P.attackCd = Math.max(0, (P.attackCd ?? 0) - (P.swingT > 0 ? dt : Math.max(wdt, dt * 0.35)));
   P.dodgeCd = Math.max(0, (P.dodgeCd ?? 0) - wdt);
   for (let i = 0; i < 3; i++) P.cd[i] = Math.max(0, P.cd[i] - wdt);
-  for (let i = 0; i < 2; i++) P.spellCd[i] = Math.max(0, P.spellCd[i] - wdt);
 
   if (P.spellDash) {
     const D = P.spellDash, step = Math.min(D.left, 17 * dt);
@@ -7253,7 +8368,7 @@ function update(dt) {
     P.dodgeT = Math.max(0, P.dodgeT - dt);
     moveCircle(P, P.dodgeDx * 8.4 * dt, P.dodgeDy * 8.4 * dt, 0.26, true);
   } else if (moving) {
-    const speed = (P.swingT > 0 ? 2.8 : 4.6) * (S.moveMul ?? 1) * ((P.chill ?? 0) > 0 ? 0.76 : 1) * (wading(P) ? 0.78 : 1);
+    const speed = (P.swingT > 0 ? 2.8 / PACE.move : 4.3) * (S.moveMul ?? 1) * ((P.chill ?? 0) > 0 ? 0.76 : 1) * (wading(P) ? 0.78 : 1);
     moveCircle(P, mx * speed * dt, my * speed * dt, 0.28, true);
     // Gentle doorway corner-assist so 1-tile corridors never snag.
     if (mx && !my && isFloor(Math.round(P.x + Math.sign(mx) * 0.55), Math.round(P.y))) {
@@ -7272,7 +8387,7 @@ function update(dt) {
   if (P.swingT > 0) {
     P.swingT = Math.max(0, P.swingT - dt);
     P.swingElapsed += dt;
-    if (!P.swingHit && P.swingElapsed >= weaponStyle().hitAt) {
+    if (!P.swingHit && P.swingElapsed >= weaponStyle().hitAt * PACE.windup) {
       P.swingHit = true;
       performPlayerHit();
     }
@@ -7285,6 +8400,8 @@ function update(dt) {
   // Visibility & fog refresh only when integer tile changes
   const tx = Math.round(P.x), ty = Math.round(P.y);
   if (tx !== playerTileX || ty !== playerTileY) {
+    const zt = ZONES[zone?.[idx(tx, ty)]];
+    if (ROOM_FLAVOR[zt] && !roomsSeen.has(zt)) { roomsSeen.add(zt); msg(ROOM_FLAVOR[zt]); }
     computeVisible();
     refreshFog();
     refreshLights();
@@ -7310,6 +8427,7 @@ function update(dt) {
   if (dead) return;
   updateSpells(wdt, dt);
   if (dead) return;
+  updateGround(wdt, dt);
 
   if (P.chill > 0) P.chill = Math.max(0, P.chill - wdt);
   if (P.curse > 0) {
@@ -7421,7 +8539,13 @@ function drawMinimap() {
       g.fillStyle = PALETTE.cyan;
       g.beginPath(); g.moveTo(px, py - r); g.lineTo(px + r * 0.8, py); g.lineTo(px, py + r); g.lineTo(px - r * 0.8, py); g.closePath(); g.fill();
     } else if (it.kind === 'gear') dot(it.x, it.y, s * 0.28, PALETTE[RARITIES[it.gear?.tier ?? 0]?.color] ?? PALETTE.foreground);
-    else dot(it.x, it.y, s * 0.2, it.kind === 'potion' ? PALETTE.red : PALETTE.yellow);
+    else dot(it.x, it.y, s * 0.2, it.kind === 'potion' ? PALETTE.red : it.kind === 'jar' ? SALT[it.el]?.flame ?? PALETTE.yellow : it.kind === 'food' ? PALETTE.green : it.kind === 'page' ? PALETTE.foreground : PALETTE.yellow);
+  }
+  for (const o of sconces) {
+    if (!explored[idx(o.x, o.y)]) continue;
+    const fx = o.x + o.dx * 0.6, fy = o.y + o.dy * 0.6;
+    if (o.lit) dot(fx, fy, s * 0.3, PALETTE.orange);
+    else dot(fx, fy, s * (0.32 + pulse * 0.08), PALETTE.orange, Math.max(1.2, s * 0.1));
   }
   if (arena && !arena.done && explored[idx(arena.x + (arena.w >> 1), arena.y + (arena.h >> 1))]) {
     g.strokeStyle = PALETTE.red; g.lineWidth = Math.max(1.5, s * 0.12); g.globalAlpha = 0.5 + pulse * 0.4;
@@ -7536,6 +8660,15 @@ function draw(dt) {
   torchLight.intensity = (ART.ready ? (DARK ? 26 : 16) : (DARK ? 42 : 26)) * flick + flareBoost;
   torchLight.distance = Math.max(6, 14 + (has('lantern') ? 3 : 0) - lichShroud() * 2.2) + flareBoost / 20;
   {
+    // Every sconce you relight lifts the gloom a little; a lit floor is fully lit.
+    const lf = floorLit ? 1 : sconces?.length ? sconces.reduce((n, o) => n + (o.lit ? 1 : 0), 0) / sconces.length : 0;
+    litGlow = THREE.MathUtils.damp(litGlow, lf, 2, dt);
+    hemi.intensity = (_light ? 0.75 : 0.32) * (1 + litGlow * (DARK ? 1.15 : 0.3));
+    sun.intensity = (_light ? 0.7 : 0.12) * (1 + litGlow * (DARK ? 2.6 : 0.35));
+  }
+  heatVisuals(dt, _v);
+  heatHud();
+  {
     const windSpd = Math.hypot(HERO_WIND.value.x, HERO_WIND.value.y);
     let tn = wdt * (14 + windSpd * 34 + Math.min(28, flareBoost * 0.25));
     for (; run && tn > 0; tn--) {
@@ -7558,7 +8691,12 @@ function draw(dt) {
   // sconces
   for (const s of sconces) if (s.mesh?.visible) {
     const f = s.mesh.userData.flame, ph = s.x * 1.7 + s.y;
-    if (f) {
+    if (f && !s.lit && state === 'playing' && Math.hypot(s.x - P.x, s.y - P.y) < 6 && Math.random() < dt * 3) {
+      // A dark sconce smoulders: a thin curl of smoke so you can spot it.
+      f.getWorldPosition(_v);
+      puff(smokeFx, _v.x, _v.y, _v.z, { vy: 0.5, life: 1.2, s0: 0.05, s1: 0.22, c0: mix('muted', 'foreground', 0.3), a: 0.35 });
+    }
+    if (f && s.lit) {
       f.scale.setScalar(0.96 + Math.sin(t * 8.5 + ph) * 0.05);
       if (run && Math.random() < wdt * 4.2 && Math.hypot(s.x - P.x, s.y - P.y) < 9.5) {
         f.getWorldPosition(_v);
@@ -7573,7 +8711,7 @@ function draw(dt) {
     if (e.hp <= 0 || !e.mesh) continue;
     const ex0 = e.mesh.position.x, ez0 = e.mesh.position.z;
     animBody(e.mesh, e.x, e.y, Math.max(wdt, dt * 0.35));
-    const seen = visAt(e.x, e.y);
+    const seen = (visAt(e.x, e.y) && (!diorama() || !!shown[idx(Math.round(e.x), Math.round(e.y))])) || (e.beacon > clock && e.hp > 0 && !diorama());
     e.mesh.visible = seen;
     const face = (e.elite === 'ironclad' && !e.windup ? e.guardFace : e.face) ?? Math.atan2(P.x - e.x, P.y - e.y);
     e.mesh.rotation.y = dampAngle(e.mesh.rotation.y, e.awake ? face : e.mesh.rotation.y, 10, Math.max(wdt, dt * 0.2));
@@ -7620,6 +8758,7 @@ function draw(dt) {
     e.bar.style.top = `${p.y}px`;
     e.bar.firstChild.style.width = `${Math.max(0, e.hp / e.maxHp) * 100}%`;
     e.bar.classList.toggle('stun', e.stun > 0);
+    { const m = markOf(e), c = m ? MARK(m.el).flame : ''; if (e.bar.dataset.mk !== c) { e.bar.dataset.mk = c; e.bar.style.boxShadow = c ? `0 0 0 2px ${c}, 0 0 8px ${c}` : ''; } }
     if (e.label) {
       e.label.style.display = e.bar.style.display;
       e.label.style.left = `${p.x}px`;
@@ -7799,10 +8938,23 @@ function draw(dt) {
   $('flash').style.opacity = flashLevel;
 
   // camera
-  camFocus.x = THREE.MathUtils.damp(camFocus.x, playerMesh.position.x, 8, dt);
-  camFocus.z = THREE.MathUtils.damp(camFocus.z, playerMesh.position.z, 8, dt);
-  camera.position.copy(camFocus).add(camOffset);
-  camera.lookAt(camFocus.x, 0, camFocus.z - 0.6);
+  fadeLevel = Math.max(0, fadeLevel - dt * 4);
+  $('fade').style.opacity = fadeLevel;
+  if (diorama() && map) {
+    viewTarget();
+    if (snapView) { camFocus.copy(viewFocus); camDist = viewDist; snapView = false; }
+    const k = roomBox && curRegion > 0 ? 6 : 8;
+    camFocus.x = THREE.MathUtils.damp(camFocus.x, viewFocus.x, k, dt);
+    camFocus.z = THREE.MathUtils.damp(camFocus.z, viewFocus.z, k, dt);
+    camDist = THREE.MathUtils.damp(camDist, viewDist, 4, dt);
+    camera.position.copy(camFocus).addScaledVector(DIO_DIR, camDist);
+    camera.lookAt(camFocus.x, 0, camFocus.z);
+  } else {
+    camFocus.x = THREE.MathUtils.damp(camFocus.x, playerMesh.position.x, 8, dt);
+    camFocus.z = THREE.MathUtils.damp(camFocus.z, playerMesh.position.z, 8, dt);
+    camera.position.copy(camFocus).add(camOffset);
+    camera.lookAt(camFocus.x, 0, camFocus.z - 0.6);
+  }
 }
 
 // =============================================================================
